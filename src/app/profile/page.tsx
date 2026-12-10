@@ -138,6 +138,8 @@ export default function ProfilePage() {
   const [nameInput, setNameInput] = useState('');
   const [editingBio, setEditingBio] = useState(false);
   const [bioInput, setBioInput] = useState('');
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
 
   // Avatar upload
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +202,7 @@ export default function ProfilePage() {
         setData(d);
         setNameInput(d.user.name ?? '');
         setBioInput(d.user.bio ?? '');
+        setIsPrivate(!!d.user.isPrivate);
       })
       .catch(err => console.error('Profile load error:', err))
       .finally(() => setLoading(false));
@@ -211,6 +214,22 @@ export default function ProfilePage() {
   }, [isLoaded, clerkUser]);
 
   const [saveError, setSaveError] = useState('');
+
+  const togglePrivate = async () => {
+    if (privacySaving) return;
+    const next = !isPrivate;
+    setPrivacySaving(true);
+    setSaveError('');
+    setIsPrivate(next); // optimistic
+    try {
+      await sendJson('/api/profile', 'PATCH', { isPrivate: next });
+    } catch (err) {
+      setIsPrivate(!next);
+      setSaveError(errorMessage(err, "Couldn't update privacy."));
+    } finally {
+      setPrivacySaving(false);
+    }
+  };
 
   const saveName = async () => {
     if (!nameInput.trim()) return;
@@ -428,6 +447,26 @@ export default function ProfilePage() {
                 <Edit2 size={11} /> Add a bio
               </button>
             )}
+          </div>
+
+          {/* Privacy */}
+          <div className="mt-5 w-full max-w-sm flex items-center justify-between gap-3 bg-white/5 rounded-2xl px-4 py-3">
+            <div className="text-left">
+              <p className="text-white text-sm font-bold">Private profile</p>
+              <p className="text-white/60 text-[11px] leading-snug">
+                Only followers see your bio and collection. Items you list stay public.
+              </p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={isPrivate}
+              aria-label="Private profile"
+              onClick={togglePrivate}
+              disabled={privacySaving}
+              className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${isPrivate ? 'bg-[#E63946]' : 'bg-white/20'}`}
+            >
+              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${isPrivate ? 'translate-x-5' : ''}`} />
+            </button>
           </div>
 
           {/* Action row */}

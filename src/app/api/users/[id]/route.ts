@@ -7,7 +7,7 @@ import { getUserById, getFollowCounts, isFollowing, getSellerRating, getSellerIt
  *
  * Public profile, or viewer is the owner / a follower: full profile.
  * Private profile and viewer is not following: limited view only (name, avatar,
- * isPrivate, follower/following counts, viewerFollows). Bio, likes and rating are withheld.
+ * isPrivate, follower/following counts, viewerFollows). Bio and likes are withheld.
  *
  * Active listings (?listings=1) are always returned: listed items are public even for
  * private sellers.
@@ -25,7 +25,7 @@ export const GET = withOptionalAuthParams<{ id: string }, unknown>(async (req, {
 
   const [counts, rating, listings] = await Promise.all([
     getFollowCounts(id),
-    canSeeFull ? getSellerRating(id) : Promise.resolve(null),
+    getSellerRating(id), // seller reputation is shown on public listings, so it is never withheld
     withListings ? getSellerItems(id) : Promise.resolve(null),
   ]);
 
@@ -39,6 +39,8 @@ export const GET = withOptionalAuthParams<{ id: string }, unknown>(async (req, {
     viewerFollows,
     isSelf,
     restricted: !canSeeFull,
+    ratingAverage: rating.average,
+    ratingCount: rating.count,
     ...(listings ? { listings } : {}),
   };
 
@@ -50,7 +52,5 @@ export const GET = withOptionalAuthParams<{ id: string }, unknown>(async (req, {
     createdAt: user.createdAt,
     totalLikes: user.totalLikes,
     totalListings: user.totalListings,
-    ratingAverage: rating?.average ?? 0,
-    ratingCount: rating?.count ?? 0,
   });
 });

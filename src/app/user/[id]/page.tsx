@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
 import Link from 'next/link';
-import { Heart, ShoppingBag, ArrowLeft, Bell, Share2, Send } from 'lucide-react';
+import { Heart, ShoppingBag, ArrowLeft, Bell, Share2, Send, Lock, UserPlus } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import FollowButton from '@/components/FollowButton';
 import { VerifiedBadge, CofounderBadge } from '@/components/Badges';
@@ -14,8 +14,10 @@ import ErrorState from '@/components/ErrorState';
 import { fetchJson, isNotFound } from '@/lib/client/api';
 
 interface PublicProfile {
-  id: string; name: string; avatar: string; bio: string;
-  createdAt: number; totalLikes: number; totalListings: number;
+  id: string; name: string; avatar: string;
+  // bio/createdAt/totalLikes/totalListings are absent when `restricted` (private profile, viewer not following)
+  bio?: string; createdAt?: number; totalLikes?: number; totalListings?: number;
+  isPrivate: boolean; restricted: boolean;
   followers: number; following: number;
   ratingAverage: number; ratingCount: number;
   viewerFollows: boolean; isSelf: boolean;
@@ -138,7 +140,7 @@ export default function UserProfilePage() {
         )}
 
         {/* Bio */}
-        {profile.bio && (
+        {!profile.restricted && profile.bio && (
           <p className="text-white text-[14px] leading-relaxed mt-3 max-w-[280px]">{profile.bio}</p>
         )}
 
@@ -147,7 +149,7 @@ export default function UserProfilePage() {
           {[
             { n: profile.following, label: 'Following' },
             { n: followerCount,     label: 'Followers' },
-            { n: profile.totalLikes, label: 'Likes' },
+            ...(profile.restricted ? [] : [{ n: profile.totalLikes ?? 0, label: 'Likes' }]),
           ].map((s, i) => (
             <div key={s.label} className={`flex-1 flex flex-col items-center py-1 ${i > 0 ? 'border-l border-[#E8E8E8]' : ''}`}>
               <span className="font-black text-white text-[19px] leading-none">{s.n}</span>
@@ -157,26 +159,55 @@ export default function UserProfilePage() {
         </div>
 
         {/* Action buttons */}
+        {!clerkUser && (
+          <div className="flex items-center gap-2 mt-4 w-full max-w-[320px]">
+            <Link
+              href={`/sign-in?redirect_url=${encodeURIComponent(`/user/${profile.id}`)}`}
+              className="flex items-center justify-center gap-2 h-10 px-5 bg-[#E63946] rounded-full font-semibold text-[14px] text-white active:opacity-70 transition-opacity flex-1"
+            >
+              <UserPlus size={15} />
+              Sign in to follow
+            </Link>
+          </div>
+        )}
         {clerkUser && (
           <div className="flex items-center gap-2 mt-4 w-full max-w-[320px]">
             {/* Message */}
-            <Link
-              href={`/messages/dm/${profile.id}`}
-              className="flex items-center justify-center gap-2 h-10 px-5 bg-[#262626] rounded-full font-semibold text-[14px] text-white active:opacity-70 transition-opacity flex-1"
-            >
-              <Send size={15} />
-              Message
-            </Link>
+            {!profile.restricted && (
+              <Link
+                href={`/messages/dm/${profile.id}`}
+                className="flex items-center justify-center gap-2 h-10 px-5 bg-[#262626] rounded-full font-semibold text-[14px] text-white active:opacity-70 transition-opacity flex-1"
+              >
+                <Send size={15} />
+                Message
+              </Link>
+            )}
 
             {/* Follow */}
             <FollowButton
               targetUserId={profile.id}
               initialFollowing={profile.viewerFollows}
-              onChange={(now) => setFollowerCount(c => now ? c + 1 : Math.max(0, c - 1))}
+              onChange={(now) => {
+                setFollowerCount(c => now ? c + 1 : Math.max(0, c - 1));
+                // Following (or unfollowing) a private profile changes what the API returns.
+                if (profile.isPrivate) setReloadKey(k => k + 1);
+              }}
             />
           </div>
         )}
       </div>
+
+      {profile.restricted && (
+        <div className="flex flex-col items-center text-center py-8 px-6 border-t border-[#2a2a2a]">
+          <div className="w-12 h-12 bg-[#262626] rounded-full flex items-center justify-center mb-3">
+            <Lock size={20} className="text-[#CCCCCC]" />
+          </div>
+          <p className="font-bold text-white text-[15px]">This profile is private</p>
+          <p className="text-[#888] text-[13px] mt-1 max-w-[260px]">
+            Follow {profile.name} to see their collection and saved items. Items they have listed for sale are always visible below.
+          </p>
+        </div>
+      )}
 
       {/* ── Tab bar ── */}
       <div className="sticky top-0 z-20 bg-[#161616] border-b border-[#2a2a2a] flex">
@@ -184,9 +215,9 @@ export default function UserProfilePage() {
           <ShoppingBag size={19} strokeWidth={2.2} className="text-white" />
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-10 h-[2px] bg-[#0A0A0A] rounded-full" />
         </button>
-        <button className="flex-1 flex flex-col items-center gap-1 py-3">
+        {!profile.restricted && <button className="flex-1 flex flex-col items-center gap-1 py-3">
           <Heart size={19} strokeWidth={2.2} className="text-[#CCCCCC]" />
-        </button>
+        </button>}
       </div>
 
       {/* ── Listings grid ── */}

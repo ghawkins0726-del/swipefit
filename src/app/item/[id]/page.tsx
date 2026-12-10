@@ -339,7 +339,7 @@ export default function ItemPage() {
                 <Heart size={11} className="text-[#E63946]" />
                 <span className="font-bold">{likeCount}</span>
               </div>
-              {!isMine && (
+              {!isMine && myId && (
                 <Link href={`/messages/dm/${item.sellerId}?item=${item.id}`}
                   className="bg-[#E63946] text-white rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-1.5">
                   <MessageSquare size={12} />
@@ -384,6 +384,14 @@ export default function ItemPage() {
           <div className="flex items-center justify-center gap-2 bg-[#1c1c1c] rounded-2xl py-4">
             <span className="font-bold text-[#AAAAAA] text-sm">This is your listing</span>
           </div>
+        ) : !myId ? (
+          <Link
+            href={`/sign-in?redirect_url=${encodeURIComponent(`/item/${item.id}`)}`}
+            className="btn-halo w-full text-xs flex items-center justify-center gap-2"
+          >
+            <ShoppingBag size={16} />
+            Sign in to buy or make an offer · ${item.price}
+          </Link>
         ) : (
           <div className="flex gap-2.5">
             {/* Like */}
