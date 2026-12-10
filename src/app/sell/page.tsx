@@ -118,24 +118,31 @@ export default function SellPage() {
       ? form.customType.trim().toLowerCase()
       : form.category;
 
-    const res = await fetch('/api/items', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...form,
-        price: form.price,
-        images,
-        subcategory,
-        colors: form.colors.split(',').map(c => c.trim()).filter(Boolean),
-      }),
-    });
-    if (res.ok) {
-      setSuccess(true);
-      setTimeout(() => router.push('/profile'), 2200);
-    } else {
-      setError('Something went wrong. Check your connection and try again.');
-      setLoading(false);
+    try {
+      const res = await fetch('/api/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          price: form.price,
+          images,
+          subcategory,
+          colors: form.colors.split(',').map(c => c.trim()).filter(Boolean),
+        }),
+      });
+      if (res.ok) {
+        setSuccess(true);
+        setTimeout(() => router.push('/profile'), 2200);
+        return;
+      }
+      const body = await res.json().catch(() => ({}));
+      setError(typeof body?.error === 'string' && res.status < 500
+        ? body.error
+        : 'Something went wrong. Check your connection and try again.');
+    } catch {
+      setError('Network error. Check your connection and try again.');
     }
+    setLoading(false);
   };
 
   const otherTypeMissing = form.category === 'other' && !form.customType.trim();

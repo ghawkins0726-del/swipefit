@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchJson } from '@/lib/client/api';
+import ErrorState from '@/components/ErrorState';
 import { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Send, RefreshCw, ShoppingBag, ChevronRight, Dna, Crown } from 'lucide-react';
@@ -49,6 +51,7 @@ export default function DnaPage() {
   const [dropLoading, setDropLoading] = useState(false);
   const [dropArchetype, setDropArchetype] = useState('');
   const [dropBlocked, setDropBlocked] = useState(false);
+  const [dropError, setDropError] = useState(false);
 
   // Outfit Architect
   const [messages, setMessages] = useState<Message[]>([]);
@@ -61,17 +64,19 @@ export default function DnaPage() {
   // Load premium status from profile API
   useEffect(() => {
     if (!isLoaded || !user) return;
-    fetch('/api/profile')
-      .then(r => r.json())
+    fetchJson<{ user?: { isPremium?: boolean } }>('/api/profile')
       .then(d => {
-        setIsPremium(!!d.isPremium);
+        setIsPremium(!!d.user?.isPremium);
         setPremiumLoaded(true);
       })
       .catch(() => setPremiumLoaded(true));
   }, [isLoaded, user]);
 
   useEffect(() => {
-    fetch('/api/style-dna').then(r => r.json()).then(d => { setDna(d); setDnaLoading(false); });
+    fetchJson<typeof dna>('/api/style-dna')
+      .then(d => setDna(d))
+      .catch(() => setDna(null))
+      .finally(() => setDnaLoading(false));
   }, []);
 
   useEffect(() => {
@@ -81,21 +86,27 @@ export default function DnaPage() {
   const loadDrop = async () => {
     setDropLoading(true);
     setDropBlocked(false);
-    const res = await fetch('/api/ai/daily-drop');
-    if (res.status === 403) {
-      setDropBlocked(true);
+    setDropError(false);
+    try {
+      const res = await fetch('/api/ai/daily-drop');
+      if (res.status === 403) {
+        setDropBlocked(true);
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setDrop(data.drop || []);
+      setDropArchetype(data.archetype || '');
+    } catch {
+      setDropError(true); // distinct from the premium gate; user can retry
+    } finally {
       setDropLoading(false);
-      return;
     }
-    const data = await res.json();
-    setDrop(data.drop || []);
-    setDropArchetype(data.archetype || '');
-    setDropLoading(false);
   };
 
   useEffect(() => {
     // Daily Drop is free for everyone right now — premium gate temporarily disabled.
-    if (tab === 'drop' && drop.length === 0 && !dropBlocked) {
+    if (tab === 'drop' && drop.length === 0 && !dropBlocked && !dropError) {
       loadDrop();
     }
     if (tab === 'outfit' && messages.length === 0) {
@@ -233,7 +244,9 @@ export default function DnaPage() {
             <div className="pointer-events-none fixed inset-x-0 top-32 h-64 z-0"
               style={{ background: 'radial-gradient(ellipse at 50% 0%, rgba(230,57,70,0.18) 0%, transparent 70%)' }} />
 
-            {dropBlocked ? (
+            {dropError ? (
+              <ErrorState message="Couldn't load your daily drop." onRetry={loadDrop} />
+            ) : dropBlocked ? (
               <div className="relative z-10 flex flex-col items-center justify-center py-10 px-6">
                 <div className="w-full relative mb-8 select-none pointer-events-none" aria-hidden>
                   <div className="blur-sm opacity-40 space-y-3">

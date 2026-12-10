@@ -54,7 +54,8 @@ export async function POST(req: NextRequest) {
   const subcategory = optStr(body.subcategory, 60);
   const styles = body.styles === undefined ? [] : strList(body.styles, 20, 40);
   const colors = body.colors === undefined ? [] : strList(body.colors, 20, 40);
-  const condition = body.condition === undefined ? 'good' : body.condition;
+  // The sell form sends '' when no condition was picked; treat that as the default.
+  const condition = body.condition === undefined || body.condition === '' ? 'good' : body.condition;
   if (description == null || brand == null || size == null || subcategory == null || !styles || !colors || !isOneOf(condition, CONDITIONS)) {
     return NextResponse.json({ error: 'Invalid field value' }, { status: 400 });
   }

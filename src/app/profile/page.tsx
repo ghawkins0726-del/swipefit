@@ -1,5 +1,6 @@
 'use client';
 
+import { sendJson, errorMessage } from '@/lib/client/api';
 import { useEffect, useState, useRef } from 'react';
 import { useUser, useClerk } from '@clerk/nextjs';
 import Navbar from '@/components/Navbar';
@@ -209,24 +210,30 @@ export default function ProfilePage() {
       .catch(() => {});
   }, [isLoaded, clerkUser]);
 
+  const [saveError, setSaveError] = useState('');
+
   const saveName = async () => {
     if (!nameInput.trim()) return;
-    await fetch('/api/profile/update', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: nameInput.trim() }),
-    });
-    setData(d => d ? { ...d, user: { ...d.user, name: nameInput.trim() } } : d);
-    setEditingName(false);
+    setSaveError('');
+    try {
+      await sendJson('/api/profile/update', 'PATCH', { name: nameInput.trim() });
+      setData(d => d ? { ...d, user: { ...d.user, name: nameInput.trim() } } : d);
+      setEditingName(false);
+    } catch (err) {
+      setSaveError(errorMessage(err, "Couldn't save your name."));
+    }
   };
   const saveBio = async () => {
     const trimmed = bioInput.trim().slice(0, 160);
-    await fetch('/api/profile/update', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bio: trimmed }),
-    });
-    setData(d => d ? { ...d, user: { ...d.user, bio: trimmed } } : d);
-    setBioInput(trimmed);
-    setEditingBio(false);
+    setSaveError('');
+    try {
+      await sendJson('/api/profile/update', 'PATCH', { bio: trimmed });
+      setData(d => d ? { ...d, user: { ...d.user, bio: trimmed } } : d);
+      setBioInput(trimmed);
+      setEditingBio(false);
+    } catch (err) {
+      setSaveError(errorMessage(err, "Couldn't save your bio."));
+    }
   };
 
   if (loading || !isLoaded) {
@@ -388,6 +395,8 @@ export default function ProfilePage() {
               );
             })}
           </div>
+
+          {saveError && <p role="alert" className="mt-2 text-xs font-semibold text-[#FF6B6B]">{saveError}</p>}
 
           {/* Bio */}
           <div className="mt-5 w-full max-w-sm">
