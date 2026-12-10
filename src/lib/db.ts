@@ -2,6 +2,7 @@
  * Database layer — Neon serverless Postgres.
  * Works in Vercel serverless functions and local dev (after `vercel env pull`).
  */
+import { env } from '@/lib/env';
 import { priceRangeFor } from '@/lib/validate';
 import { randomUUID } from 'crypto';
 import { neon, NeonQueryFunction } from '@neondatabase/serverless';
@@ -23,11 +24,9 @@ export interface UserPref {
 
 let _sql: NeonQueryFunction<false, false> | null = null;
 
-function sql(): NeonQueryFunction<false, false> {
+export function sql(): NeonQueryFunction<false, false> {
   if (_sql) return _sql;
-  const url = process.env.POSTGRES_URL;
-  if (!url) throw new Error('POSTGRES_URL env var is not set. Run `vercel env pull .env.local` to get it.');
-  _sql = neon(url);
+  _sql = neon(env.dbUrl);
   return _sql;
 }
 

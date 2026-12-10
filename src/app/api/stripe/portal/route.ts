@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import { NextResponse } from 'next/server';
 import { withAuth, apiError } from '@/lib/api-helpers';
 import { getStripe } from '@/lib/stripe';
@@ -10,7 +11,7 @@ export const POST = withAuth(async (_req, { userId }) => {
   const stripe = getStripe();
   const session = await stripe.billingPortal.sessions.create({
     customer: user.stripeCustomerId,
-    return_url: `${process.env.NEXT_PUBLIC_URL}/profile`,
+    return_url: `${env.siteUrl}/profile`,
   });
 
   return NextResponse.json({ url: session.url });

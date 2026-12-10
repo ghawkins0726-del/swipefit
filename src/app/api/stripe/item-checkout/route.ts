@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import { parseMoney } from '@/lib/validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
@@ -127,8 +128,8 @@ export async function POST(req: NextRequest) {
         platformFeeCents: String(platformFeeCents),
       },
       shipping_address_collection: { allowed_countries: ['US', 'CA', 'GB', 'AU'] },
-      success_url: `${process.env.NEXT_PUBLIC_URL}/orders/${order.id}?payment=success`,
-      cancel_url: `${process.env.NEXT_PUBLIC_URL}/item/${itemId}`,
+      success_url: `${env.siteUrl}/orders/${order.id}?payment=success`,
+      cancel_url: `${env.siteUrl}/item/${itemId}`,
     });
   } catch (err) {
     await cancelOrderAndReleaseItem(order.id);

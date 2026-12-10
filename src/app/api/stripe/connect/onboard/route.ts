@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { getStripe, applyPayoutDelay } from '@/lib/stripe';
@@ -46,7 +47,7 @@ export async function POST() {
   await applyPayoutDelay(accountId).catch(err => console.error('applyPayoutDelay failed:', err));
 
   // Account Link — one-time URL to Stripe's hosted onboarding form
-  const baseUrl = process.env.NEXT_PUBLIC_URL || 'https://swipefit-ruby.vercel.app';
+  const baseUrl = env.siteUrl;
   const link = await stripe.accountLinks.create({
     account: accountId,
     refresh_url: `${baseUrl}/connect/refresh`,

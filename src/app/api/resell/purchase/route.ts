@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
@@ -116,8 +117,8 @@ export async function POST(req: NextRequest) {
       platformFeeCents: String(platformFeeCents),
     },
     shipping_address_collection: { allowed_countries: ['US', 'CA', 'GB', 'AU'] },
-    success_url: `${process.env.NEXT_PUBLIC_URL}/orders/${orderId}?payment=success`,
-    cancel_url: `${process.env.NEXT_PUBLIC_URL}/item/${listing.itemId}`,
+    success_url: `${env.siteUrl}/orders/${orderId}?payment=success`,
+    cancel_url: `${env.siteUrl}/item/${listing.itemId}`,
     });
   } catch (err) {
     // Session creation failed after we claimed the listing — release it.

@@ -1,11 +1,6 @@
-import { neon } from '@neondatabase/serverless';
+import { sql } from './db';
 import { CoinFlipOffer, CoinFlipStatus } from './db-types';
 
-function sql() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL not set');
-  return neon(url);
-}
 
 function rowToOffer(r: Record<string, unknown>): CoinFlipOffer {
   return {

@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import { NextRequest, NextResponse } from 'next/server';
 import { clerkClient } from '@clerk/nextjs/server';
 import { initDb, getUninvitedBatch, markWaitlistInvited, getUninvitedCount } from '@/lib/db';
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ invited: 0, remaining: 0, message: 'No one left to invite.' });
   }
 
-  const redirectUrl = `${process.env.NEXT_PUBLIC_URL ?? ''}/sign-up`;
+  const redirectUrl = `${env.siteUrl}/sign-up`;
   const client = await clerkClient();
 
   const invitedIds: string[] = [];
