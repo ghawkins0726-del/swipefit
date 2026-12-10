@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { getItems, getUserSwipes, getSwipedItemIds, getTasteProfile, getItemClassifications, getCollaborativeItemIds, getSimilarUsers, getUserPreferences } from '@/lib/db';
+import { getItems, getItemsByIds, getUserSwipes, getSwipedItemIds, getTasteProfile, getItemClassifications, getCollaborativeItemIds, getSimilarUsers, getUserPreferences } from '@/lib/db';
 import { buildUserPreferences, rankItems } from '@/lib/algorithm';
 import { computeStyleDna, computeMatchScore } from '@/lib/styleDna';
 import { buildTasteBoosts } from '@/lib/scoring';
@@ -47,9 +47,16 @@ export async function GET(req: NextRequest) {
   const allItems = await getItems(100, 0, excludeIds, sizeFilter);
 
   const itemMap = new Map<string, Item>(allItems.map(i => [i.id, i]));
-  const prefs   = buildUserPreferences(swipes, itemMap);
 
-  const dnaItemMap = new Map(allItems.map(i => [i.id, { styles: i.styles, priceRange: i.priceRange }]));
+  // Preferences and Style DNA are built from what the user has ALREADY swiped.
+  // allItems excludes every swiped item (SQL push-down), so looking swipes up in
+  // itemMap always missed and personalisation silently collapsed to zero (B-01 / Q-01).
+  // swipes is capped at 500 rows, which bounds this extra query.
+  const swipedItems = await getItemsByIds(swipes.map(s => s.itemId));
+  const historyMap  = new Map<string, Item>(swipedItems.map(i => [i.id, i]));
+  const prefs = buildUserPreferences(swipes, historyMap);
+
+  const dnaItemMap = new Map(swipedItems.map(i => [i.id, { styles: i.styles, priceRange: i.priceRange }]));
   const dna = computeStyleDna(swipes, dnaItemMap);
 
   // seenIds passed for API compatibility; allItems already excludes seen (SQL push-down).

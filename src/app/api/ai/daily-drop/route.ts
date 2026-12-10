@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { getUserSwipes, getItems, getLikedItems, getDailyDrop, saveDailyDrop } from '@/lib/db';
+import { getUserSwipes, getItems, getLikedItems, getDailyDrop, saveDailyDrop, getItemsByIds } from '@/lib/db';
 import { computeStyleDna } from '@/lib/styleDna';
 import { AI_MODELS } from '@/lib/ai-models';
 import { checkRateLimit, dropDailyLimiter } from '@/lib/ratelimit';
@@ -47,7 +47,9 @@ export async function GET(req: NextRequest) {
     getLikedItems(userId),
   ]);
 
-  const dnaItemMap = new Map(allItems.map(i => [i.id, { styles: i.styles, priceRange: i.priceRange }]));
+  // Style DNA from the items the user actually swiped (not just the newest 100 listings) - B-01.
+  const swipedItems = await getItemsByIds(swipes.map(s => s.itemId));
+  const dnaItemMap = new Map(swipedItems.map(i => [i.id, { styles: i.styles, priceRange: i.priceRange }]));
   const dna = computeStyleDna(swipes, dnaItemMap);
 
   const likedIds = new Set(liked.map(i => i.id));

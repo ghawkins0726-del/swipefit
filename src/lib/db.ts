@@ -467,6 +467,14 @@ export async function getItemById(id: string): Promise<Item | null> {
   return rows[0] ? rowToItem(rows[0]) : null;
 }
 
+/** Items by id (any sold/unsold state). Callers pass at most a few hundred ids. */
+export async function getItemsByIds(ids: string[]): Promise<Item[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const rows = await sql()`SELECT * FROM items WHERE id = ANY(${unique})`;
+  return rows.map(rowToItem);
+}
+
 export async function createItem(item: Item): Promise<void> {
   const db = sql();
   // Use explicit column names so adding/removing nullable columns doesn't
