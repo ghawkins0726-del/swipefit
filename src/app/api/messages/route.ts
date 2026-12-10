@@ -13,7 +13,7 @@ export const POST = withAuth(async (req, { userId, getDisplayName }) => {
   const limited = await checkRateLimit(messagesLimiter, userId);
   if (limited) return limited;
 
-  const senderName = await getDisplayName('SwipeFit User');
+  const senderName = await getDisplayName('Wove User');
 
   const body = await parseJson<{
     receiverId?: string;

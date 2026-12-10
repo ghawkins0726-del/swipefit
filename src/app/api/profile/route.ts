@@ -10,7 +10,7 @@ import {
 export const GET = withAuth(async (_req, { userId, getDisplayName, getImageUrl }) => {
   try {
     // Sync Clerk name into our DB on first load
-    const displayName = await getDisplayName('SwipeFit User');
+    const displayName = await getDisplayName('Wove User');
 
     const [user, liked, listings, notifications, purchaseCount, follow, rating, preferredSizes, onboarded] =
       await Promise.all([

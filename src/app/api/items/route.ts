@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const clerkUser = await currentUser();
   const displayName = clerkUser?.username
     || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'SwipeFit User';
+    || 'Wove User';
 
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });

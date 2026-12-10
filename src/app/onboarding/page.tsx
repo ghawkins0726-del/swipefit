@@ -132,10 +132,10 @@ export default function OnboardingPage() {
     setSaveError(null);
     if (user?.id) {
       // Store size/gender prefs for client-side filtering
-      localStorage.setItem(`swipefit_gender_${user.id}`, gender);
-      localStorage.setItem(`swipefit_tops_${user.id}`, topSizes.join(','));
-      localStorage.setItem(`swipefit_bottoms_${user.id}`, bottomSizes.join(','));
-      localStorage.setItem(`swipefit_shoes_${user.id}`, shoeSizes.join(','));
+      localStorage.setItem(`wove_gender_${user.id}`, gender);
+      localStorage.setItem(`wove_tops_${user.id}`, topSizes.join(','));
+      localStorage.setItem(`wove_bottoms_${user.id}`, bottomSizes.join(','));
+      localStorage.setItem(`wove_shoes_${user.id}`, shoeSizes.join(','));
     }
 
     // "Onboarded" is derived from the saved preferences on the server (B-04), so wait for the save.

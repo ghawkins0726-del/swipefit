@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   const clerkUser = await currentUser();
   const buyerName = clerkUser?.username
     || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'SwipeFit User';
+    || 'Wove User';
 
   const now = Date.now();
   const offerId = uuid();

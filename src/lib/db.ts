@@ -651,7 +651,7 @@ export async function getSwipedItemIds(userId: string): Promise<Set<string>> {
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────────
-const DEFAULT_USER_NAME = 'SwipeFit User';
+const DEFAULT_USER_NAME = 'Wove User';
 
 // Users already ensured by this server instance (B-04). Bounded so a long-lived
 // instance cannot grow it without limit.
@@ -686,7 +686,7 @@ export async function getOrCreateUser(userId: string, displayName?: string): Pro
     return rowToUserProfile(rows[0]);
   }
   const user: UserProfile = {
-    id: userId, name: displayName || 'SwipeFit User',
+    id: userId, name: displayName || 'Wove User',
     avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
     bio: '', createdAt: Date.now(), totalLikes: 0, totalListings: 0, isPremium: false,
   };

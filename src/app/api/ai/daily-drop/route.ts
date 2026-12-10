@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     `ID:${i.id} | "${i.title}" by ${i.brand} | $${i.price} | styles:${i.styles.join(',')} | category:${i.category}`
   ).join('\n');
 
-  const prompt = `You are SwipeFit's AI stylist. A user has this Style DNA profile:
+  const prompt = `You are Wove's AI stylist. A user has this Style DNA profile:
 Archetype: ${dna.archetype}
 Top styles: ${Object.entries(dna.dimensions).sort((a,b) => b[1]-a[1]).slice(0,3).map(([k,v]) => `${k}(${v}%)`).join(', ')}
 

@@ -1,5 +1,5 @@
 /**
- * Style DNA — SwipeFit's signature feature.
+ * Style DNA — Wove's signature feature.
  *
  * After a user has swiped enough items, we build their "Style DNA":
  * a personality-style breakdown across 8 aesthetic dimensions.

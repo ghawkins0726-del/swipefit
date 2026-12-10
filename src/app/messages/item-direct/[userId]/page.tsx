@@ -3,7 +3,7 @@
 /**
  * /messages/item-direct/[userId]
  *
- * Bridge page: messages in SwipeFit are always item-scoped.
+ * Bridge page: messages in Wove are always item-scoped.
  * This page lets you either jump into an existing conversation
  * with the user or pick one of their listings to start a new one.
  */

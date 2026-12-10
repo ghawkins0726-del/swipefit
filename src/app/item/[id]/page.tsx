@@ -140,7 +140,7 @@ export default function ItemPage() {
 
   const share = () => {
     if (navigator.share) {
-      navigator.share({ title: item?.title, text: `${item?.title} — $${item?.price} on SwipeFit`, url: window.location.href });
+      navigator.share({ title: item?.title, text: `${item?.title} — $${item?.price} on Wove`, url: window.location.href });
     } else {
       navigator.clipboard.writeText(window.location.href);
       setCopied(true);
@@ -615,7 +615,7 @@ export default function ItemPage() {
                   </div>
 
                   <p className="text-[10px] text-[#AAAAAA] text-center mb-4 leading-relaxed">
-                    By placing this order you agree to pay the seller directly. SwipeFit buyer protection covers items significantly not as described.
+                    By placing this order you agree to pay the seller directly. Wove buyer protection covers items significantly not as described.
                   </p>
 
                   {buyError && (
