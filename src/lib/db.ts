@@ -1841,7 +1841,7 @@ export async function getCollections(userId: string): Promise<Collection[]> {
 
 export async function createCollection(userId: string, name: string, emoji: string): Promise<Collection> {
   const db = sql();
-  const id = `col_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = `col_${randomUUID()}`;
   const now = Date.now();
   await db`INSERT INTO collections (id, user_id, name, emoji, created_at) VALUES (${id}, ${userId}, ${name}, ${emoji}, ${now})`;
   return { id, userId, name, emoji, createdAt: now, itemCount: 0, previewImages: [] };
@@ -1852,22 +1852,48 @@ export async function deleteCollection(id: string, userId: string): Promise<void
   await db`DELETE FROM collections WHERE id = ${id} AND user_id = ${userId}`;
 }
 
-export async function addItemToCollection(collectionId: string, itemId: string): Promise<void> {
-  const db = sql();
-  await db`INSERT INTO collection_items (collection_id, item_id, added_at) VALUES (${collectionId}, ${itemId}, ${Date.now()}) ON CONFLICT (collection_id, item_id) DO NOTHING`;
+/**
+ * All three functions below are scoped to the collection owner in SQL (S-R06).
+ * Returns false when the collection does not exist or belongs to someone else.
+ */
+export async function addItemToCollection(collectionId: string, userId: string, itemId: string): Promise<boolean> {
+  const rows = await sql()`
+    WITH owned AS (
+      SELECT id FROM collections WHERE id = ${collectionId} AND user_id = ${userId}
+    ), ins AS (
+      INSERT INTO collection_items (collection_id, item_id, added_at)
+      SELECT o.id, ${itemId}, ${Date.now()} FROM owned o
+      WHERE EXISTS (SELECT 1 FROM items WHERE id = ${itemId})
+      ON CONFLICT (collection_id, item_id) DO NOTHING
+      RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM owned) AS owned`;
+  return Number(rows[0]?.owned ?? 0) > 0;
 }
 
-export async function removeItemFromCollection(collectionId: string, itemId: string): Promise<void> {
-  const db = sql();
-  await db`DELETE FROM collection_items WHERE collection_id = ${collectionId} AND item_id = ${itemId}`;
+export async function removeItemFromCollection(collectionId: string, userId: string, itemId: string): Promise<boolean> {
+  const rows = await sql()`
+    WITH owned AS (
+      SELECT id FROM collections WHERE id = ${collectionId} AND user_id = ${userId}
+    ), del AS (
+      DELETE FROM collection_items
+      WHERE collection_id IN (SELECT id FROM owned) AND item_id = ${itemId}
+      RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM owned) AS owned`;
+  return Number(rows[0]?.owned ?? 0) > 0;
 }
 
-export async function getCollectionItems(collectionId: string): Promise<Item[]> {
+/** Items in a collection, or null if it is not the caller's collection. */
+export async function getCollectionItems(collectionId: string, userId: string): Promise<Item[] | null> {
   const db = sql();
+  const owned = await db`SELECT 1 FROM collections WHERE id = ${collectionId} AND user_id = ${userId}`;
+  if (owned.length === 0) return null;
   const rows = await db`
     SELECT i.* FROM items i
     JOIN collection_items ci ON i.id = ci.item_id
-    WHERE ci.collection_id = ${collectionId}
+    JOIN collections c ON c.id = ci.collection_id
+    WHERE ci.collection_id = ${collectionId} AND c.user_id = ${userId}
     ORDER BY ci.added_at DESC
   `;
   return rows.map(rowToItem);

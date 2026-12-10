@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { withAuthParams } from '@/lib/api-helpers';
+import { withAuthParams, apiError } from '@/lib/api-helpers';
 import { deleteCollection, getCollectionItems } from '@/lib/db';
 
 export const GET = withAuthParams<{ id: string }, unknown>(
-  async (_req, { params }) => {
+  async (_req, { params }, { userId }) => {
     const { id } = await params;
-    const items = await getCollectionItems(id);
+    const items = await getCollectionItems(id, userId);
+    if (!items) return apiError.notFound('Collection not found');
     return NextResponse.json(items);
   },
 );

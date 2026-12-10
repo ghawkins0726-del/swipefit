@@ -11,7 +11,9 @@ export const POST = withAuth(async (req, { userId }) => {
   const body = await parseJson<{ name?: string; emoji?: string }>(req);
   if (!body) return apiError.badRequest('Invalid body');
   const { name, emoji = '🗂️' } = body;
-  if (!name?.trim()) return apiError.badRequest('Name required');
+  if (typeof name !== 'string' || !name.trim()) return apiError.badRequest('Name required');
+  if (name.trim().length > 60) return apiError.badRequest('Name too long (max 60 chars)');
+  if (typeof emoji !== 'string' || emoji.length > 8) return apiError.badRequest('Invalid emoji');
 
   const collection = await createCollection(userId, name.trim(), emoji);
   return NextResponse.json(collection, { status: 201 });
