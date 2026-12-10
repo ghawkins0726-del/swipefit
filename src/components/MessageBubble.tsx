@@ -113,12 +113,16 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
 
   const react = useCallback(async (emoji: string) => {
     setShowPicker(false);
-    await fetch('/api/messages/react', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messageId: message.id, emoji }),
-    });
-    onReactionChange();
+    try {
+      const res = await fetch('/api/messages/react', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId: message.id, emoji }),
+      });
+      if (res.ok) onReactionChange();
+    } catch {
+      // offline: leave reactions unchanged
+    }
   }, [message.id, onReactionChange]);
 
   const parsed = parse(message.text);

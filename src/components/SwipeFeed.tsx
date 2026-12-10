@@ -168,11 +168,22 @@ export default function SwipeFeed({ userId }: Props) {
     setStack(prev => [lastSwiped.item, ...prev]);
     setSwipeCount(c => Math.max(0, c - 1));
     setLastSwiped(null);
-    await fetch('/api/swipe/undo', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId: lastSwiped.item.id }),
-    });
+    const undone = lastSwiped.item;
+    try {
+      const res = await fetch('/api/swipe/undo', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId: undone.id }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch {
+      // The swipe is still recorded server-side: take the card back off the stack.
+      setStack(prev => prev.filter(i => i.id !== undone.id));
+      setSwipeCount(c => c + 1);
+      setLastSwiped(null);
+      setSwipeError('Couldn’t undo — that swipe is still saved');
+      setTimeout(() => setSwipeError(null), 2500);
+    }
   };
 
   const exitX      = lastAction === 'like' || lastAction === 'superlike' ? 600 : -600;

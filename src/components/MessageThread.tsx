@@ -18,16 +18,26 @@ interface Props {
 export default function MessageThread({ userId, itemId, otherUserId, otherAvatar, refreshSignal = 0, onReplySelect }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const lastIdRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const url = itemId
       ? `/api/messages?itemId=${itemId}&otherId=${otherUserId}`
       : `/api/messages?otherId=${otherUserId}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    setMessages(Array.isArray(data) ? data : []);
-    setLoading(false);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setMessages(Array.isArray(data) ? data : []);
+      setLoadFailed(false);
+    } catch {
+      // Keep showing what we have; the next poll retries. Only flag it if there is nothing to show.
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, [itemId, otherUserId]);
 
   useEffect(() => {
@@ -36,7 +46,7 @@ export default function MessageThread({ userId, itemId, otherUserId, otherAvatar
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ senderId: otherUserId, ...(itemId ? { itemId } : {}) }),
-    });
+    }).catch(() => {});
   }, [otherUserId, itemId]);
 
   useEffect(() => {
@@ -45,9 +55,23 @@ export default function MessageThread({ userId, itemId, otherUserId, otherAvatar
     return () => clearInterval(interval);
   }, [load, refreshSignal]);
 
+  // Only scroll when a new message arrives, so polling does not yank the user away from history.
   useEffect(() => {
-    if (!loading) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (loading) return;
+    const lastId = messages.length ? messages[messages.length - 1].id : null;
+    if (lastId !== lastIdRef.current) {
+      lastIdRef.current = lastId;
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages, loading]);
+
+  if (loadFailed && messages.length === 0 && !loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-[#161616] px-6 text-center">
+        <p className="text-sm text-[#AAAAAA]">Couldn&apos;t load messages. Retrying…</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
