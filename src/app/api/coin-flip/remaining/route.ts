@@ -1,10 +1,11 @@
+import { coinFlipGate } from '@/lib/feature-flags';
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api-helpers';
 import { getCoinFlipMonthCount } from '@/lib/db-coin-flip';
 
 const MONTHLY_LIMIT = 3;
 
-export const GET = withAuth(async (_req, { userId }) => {
+export const GET = coinFlipGate(withAuth(async (_req, { userId }) => {
   const used = await getCoinFlipMonthCount(userId);
   const remaining = Math.max(0, MONTHLY_LIMIT - used);
 
@@ -13,4 +14,4 @@ export const GET = withAuth(async (_req, { userId }) => {
   const resetsAt = nextMonth.getTime();
 
   return NextResponse.json({ remaining, used, resetsAt });
-});
+}));

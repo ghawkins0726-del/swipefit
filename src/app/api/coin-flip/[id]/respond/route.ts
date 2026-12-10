@@ -1,10 +1,11 @@
+import { coinFlipGate } from '@/lib/feature-flags';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
 import { getItemById, sendMessage, createNotification } from '@/lib/db';
 import { getCoinFlipOfferById, updateCoinFlipOfferStatus, updateCoinFlipOfferStatusConditional } from '@/lib/db-coin-flip';
 
-export async function POST(
+async function postHandler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -131,3 +132,5 @@ export async function POST(
 
   return NextResponse.json({ ok: true });
 }
+
+export const POST = coinFlipGate(postHandler);

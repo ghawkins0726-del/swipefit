@@ -16,6 +16,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Single source of truth for the Coin Flip flag: COIN_FLIP_ENABLED (see src/lib/feature-flags.ts).
+  // Inlined for client components at build time; default off.
+  env: {
+    NEXT_PUBLIC_COIN_FLIP_ENABLED: process.env.COIN_FLIP_ENABLED === 'true' ? 'true' : 'false',
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'images.unsplash.com' },

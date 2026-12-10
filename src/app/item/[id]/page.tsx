@@ -14,6 +14,7 @@ import { Item } from '@/lib/types';
 import { VerifiedBadge } from '@/components/Badges';
 import { isVerified } from '@/lib/badges';
 import CoinFlipModal from '@/components/CoinFlipModal';
+import { COIN_FLIP_UI } from '@/lib/feature-flags';
 
 const CONDITION_LABELS: Record<string, string> = {
   new: 'New with tags',
@@ -367,6 +368,7 @@ export default function ItemPage() {
             </button>
 
             {/* Coin Flip */}
+            {COIN_FLIP_UI && (
             <button
               onClick={() => setShowCoinFlip(true)}
               className="w-14 h-14 rounded-2xl border-2 border-[#FF3B47]/40 bg-[#FF3B47]/8 flex items-center justify-center transition-all hover:bg-[#FF3B47]/15"
@@ -374,6 +376,7 @@ export default function ItemPage() {
             >
               🪙
             </button>
+            )}
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { coinFlipGate } from '@/lib/feature-flags';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
@@ -11,7 +12,7 @@ import { getStripe } from '@/lib/stripe';
 const MONTHLY_LIMIT = 3;
 const EXPIRE_MS = 72 * 60 * 60 * 1000;
 
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   const { userId: buyerId } = await auth();
   if (!buyerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -102,3 +103,5 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ coinFlipId: offerId });
 }
+
+export const POST = coinFlipGate(postHandler);

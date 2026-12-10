@@ -12,6 +12,7 @@ import { VerifiedBadge, CofounderBadge } from '@/components/Badges';
 import { isVerified, isCofounder } from '@/lib/badges';
 import { Item } from '@/lib/types';
 import CoinFlipModal from '@/components/CoinFlipModal';
+import { COIN_FLIP_UI } from '@/lib/feature-flags';
 
 interface PublicProfile { id: string; name: string; avatar: string | null; }
 
@@ -96,7 +97,7 @@ export default function DmPage({ params }: { params: Promise<{ userId: string }>
               <p className="text-xs text-[#AAAAAA]">${contextItem.price} · tap to view</p>
             </div>
           </Link>
-          {contextItem.sellerId !== myId && (
+          {COIN_FLIP_UI && contextItem.sellerId !== myId && (
             <button
               onClick={() => setShowCoinFlip(true)}
               className="w-9 h-9 rounded-xl border border-[#FF3B47]/40 bg-[#FF3B47]/8 flex items-center justify-center flex-shrink-0 text-base"

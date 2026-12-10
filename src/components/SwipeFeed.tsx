@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useMotionValue, useTransform } from 'framer-mo
 import SwipeCard from './SwipeCard';
 import { Item } from '@/lib/types';
 import CoinFlipModal from './CoinFlipModal';
+import { COIN_FLIP_UI } from '@/lib/feature-flags';
 
 interface Props { userId: string; }
 
@@ -278,7 +279,7 @@ export default function SwipeFeed({ userId }: Props) {
       )}
 
       {/* ── Action buttons — 4-col grid: dislike · undo · like · coin flip ── */}
-      <div className="grid grid-cols-4 items-center z-10 flex-shrink-0 pt-6">
+      <div className={`grid ${COIN_FLIP_UI ? 'grid-cols-4' : 'grid-cols-3'} items-center z-10 flex-shrink-0 pt-6`}>
         <div className="flex justify-center">
           <GlowButton size="md" glowColor="#E63946" variant="light" onClick={() => handleSwipe('dislike')}>
             <XIcon />
@@ -294,11 +295,13 @@ export default function SwipeFeed({ userId }: Props) {
             <HeartIcon />
           </GlowButton>
         </div>
-        <div className="flex justify-center">
-          <GlowButton size="sm" glowColor="#FF3B47" variant="dark" onClick={() => setShowCoinFlip(true)}>
-            <span style={{ fontSize: 18 }}>🪙</span>
-          </GlowButton>
-        </div>
+        {COIN_FLIP_UI && (
+          <div className="flex justify-center">
+            <GlowButton size="sm" glowColor="#FF3B47" variant="dark" onClick={() => setShowCoinFlip(true)}>
+              <span style={{ fontSize: 18 }}>🪙</span>
+            </GlowButton>
+          </div>
+        )}
       </div>
 
       {/* ── Unsaved-swipe toast ── */}

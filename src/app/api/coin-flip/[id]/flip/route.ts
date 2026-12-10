@@ -1,3 +1,4 @@
+import { coinFlipGate } from '@/lib/feature-flags';
 import { randomInt } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
@@ -15,7 +16,7 @@ import { Order } from '@/lib/db-types';
 
 const PLATFORM_FEE_PCT = 0.10;
 
-export async function POST(
+async function postHandler(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -208,3 +209,5 @@ export async function POST(
 
   return NextResponse.json({ flipResult, chargeAmount, orderId: order.id });
 }
+
+export const POST = coinFlipGate(postHandler);
