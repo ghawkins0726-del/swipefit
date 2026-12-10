@@ -34,3 +34,22 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Environment variables
+
+Copy `.env.local.example` to `.env.local` (or run `vercel env pull .env.local`). All server-side reads go through `src/lib/env.ts`, which throws a clear error the first time a missing variable is needed.
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `POSTGRES_URL` | yes | Neon database (`DATABASE_URL` is accepted as a fallback) |
+| `NEXT_PUBLIC_URL` | yes | Site origin for Stripe/Clerk redirects, no trailing slash |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | yes | Auth |
+| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | for payments | Stripe |
+| `STRIPE_WEBHOOK_SECRET` | for payments | Webhook signature check |
+| `STRIPE_PRICE_ID` | for premium | Subscription price |
+| `BLOB_READ_WRITE_TOKEN` | for uploads | Vercel Blob |
+| `ANTHROPIC_API_KEY` | for AI features | Classification, stylist, daily drop |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | production | Rate limiting (disabled without them) |
+| `ADMIN_SECRET` | for admin endpoints | `x-admin-secret` header |
+| `CRON_SECRET` | for cron | `Authorization: Bearer` from Vercel cron |
+| `WAITLIST_MODE`, `COIN_FLIP_ENABLED`, `NEXT_PUBLIC_COIN_FLIP_ENABLED` | optional | Flags |
