@@ -79,6 +79,47 @@ export function withAuthParams<P, T>(
   };
 }
 
+export type OptionalAuthContext = {
+  /** Signed-in user id, or null for anonymous visitors. */
+  userId: string | null;
+};
+
+/**
+ * Variant for public-but-auth-aware routes with dynamic segments. Never 401s:
+ * `ctx.userId` is null for signed-out visitors. Rate-limits signed-in users only
+ * (anonymous reads are cheap and cacheable; the edge handles abuse).
+ */
+export function withOptionalAuthParams<P, T>(
+  handler: (
+    req: NextRequest,
+    args: { params: Promise<P> },
+    ctx: OptionalAuthContext,
+  ) => Promise<NextResponse<T> | NextResponse>,
+) {
+  return async (req: NextRequest, args: { params: Promise<P> }) => {
+    const { userId } = await auth();
+    if (userId) {
+      const limited = await checkRateLimit(defaultLimiter, userId);
+      if (limited) return limited;
+    }
+    return handler(req, args, { userId: userId ?? null });
+  };
+}
+
+/** Non-dynamic-route variant of `withOptionalAuthParams`. */
+export function withOptionalAuth<T>(
+  handler: (req: NextRequest, ctx: OptionalAuthContext) => Promise<NextResponse<T> | NextResponse>,
+) {
+  return async (req: NextRequest) => {
+    const { userId } = await auth();
+    if (userId) {
+      const limited = await checkRateLimit(defaultLimiter, userId);
+      if (limited) return limited;
+    }
+    return handler(req, { userId: userId ?? null });
+  };
+}
+
 /**
  * Lazy Clerk lookups. One `currentUser()` call per request, shared by the
  * display-name and image-URL resolvers, and only made if a handler asks.

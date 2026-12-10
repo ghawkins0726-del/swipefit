@@ -1,5 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 const isPublicRoute = createRouteMatcher([
   '/',
@@ -20,6 +20,16 @@ const isPublicRoute = createRouteMatcher([
   '/api/waitlist(.*)',
 ]);
 
+// Public pages (S-R14 / U-05): item and profile pages render for signed-out visitors.
+// The page shells are public; the data routes enforce privacy themselves.
+const isPublicPage = createRouteMatcher(['/item/(.*)', '/user/(.*)']);
+
+// Public-but-auth-aware reads: GET /api/users/[id] returns limited info for private
+// profiles (see route). Everything else under /api/users (search, follow, lists) stays protected.
+const isPublicUserRead = (req: NextRequest) =>
+  (req.method === 'GET' || req.method === 'HEAD') &&
+  /^\/api\/users\/(?!search$)[^/]+$/.test(req.nextUrl.pathname);
+
 const isSignUpRoute = createRouteMatcher(['/sign-up(.*)']);
 
 export default clerkMiddleware(async (auth, req) => {
@@ -36,7 +46,7 @@ export default clerkMiddleware(async (auth, req) => {
     return NextResponse.redirect(new URL('/waitlist', req.url));
   }
 
-  if (!isPublicRoute(req)) {
+  if (!isPublicRoute(req) && !isPublicPage(req) && !isPublicUserRead(req)) {
     await auth.protect();
   }
 });
