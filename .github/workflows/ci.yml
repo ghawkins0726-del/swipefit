@@ -1,0 +1,27 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --run
+      - run: npm run build
+        env:
+          # Stub required env vars for build
+          POSTGRES_URL: "postgresql://stub:stub@localhost/stub"
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_stub"
+          CLERK_SECRET_KEY: "sk_test_stub"
+          STRIPE_SECRET_KEY: "sk_test_stub"
+          STRIPE_WEBHOOK_SECRET: "whsec_stub"
+          NEXT_PUBLIC_URL: "http://localhost:3000"
