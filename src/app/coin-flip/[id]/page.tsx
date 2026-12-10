@@ -10,6 +10,7 @@ export default function CoinFlipPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [offer, setOffer] = useState<CoinFlipOffer | null>(null);
+  const [itemTitle, setItemTitle] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [flipState, setFlipState] = useState<FlipState>('idle');
   const [result, setResult] = useState<{ flipResult: 'win' | 'loss'; chargeAmount: number; orderId: string } | null>(null);
@@ -20,7 +21,15 @@ export default function CoinFlipPage() {
     if (!id) return;
     fetch(`/api/coin-flip/${id}`)
       .then(r => r.json())
-      .then(d => { setOffer(d); setLoading(false); })
+      .then(d => {
+        setOffer(d);
+        setLoading(false);
+        if (d?.itemId) {
+          fetch(`/api/items/${d.itemId}`).then(r => r.ok ? r.json() : null).then(item => {
+            if (item?.title) setItemTitle(item.title);
+          }).catch(() => {});
+        }
+      })
       .catch(() => setLoading(false));
   }, [id]);
 
@@ -116,7 +125,7 @@ export default function CoinFlipPage() {
       <div className="w-full max-w-sm bg-white/5 border border-white/8 rounded-2xl p-3 flex items-center gap-3 mb-6">
         <div className="w-11 h-11 rounded-xl bg-white/8 flex items-center justify-center text-xl flex-shrink-0">🛍</div>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">Item</p>
+          <p className="text-white font-black text-sm truncate">{itemTitle ?? 'Item'}</p>
           <p className="text-white/40 text-xs">Original price: ${offer.itemPrice.toFixed(2)}</p>
         </div>
       </div>

@@ -14,6 +14,7 @@ const isPublicRoute = createRouteMatcher([
   // Secret-header endpoints (no Clerk session): each route verifies ADMIN_SECRET / CRON_SECRET itself and fails closed (S-R12).
   '/api/admin/refund',
   '/api/cron/complete-orders',
+  '/api/cron/sweep-orders',
   '/api/similarity',
   '/api/seed',
   '/waitlist',

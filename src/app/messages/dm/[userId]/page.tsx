@@ -12,6 +12,7 @@ import { VerifiedBadge, CofounderBadge } from '@/components/Badges';
 import { isVerified, isCofounder } from '@/lib/badges';
 import { Item } from '@/lib/types';
 import CoinFlipModal from '@/components/CoinFlipModal';
+import CoinFlipBanner from '@/components/CoinFlipBanner';
 import { COIN_FLIP_UI } from '@/lib/feature-flags';
 
 interface PublicProfile { id: string; name: string; avatar: string | null; }
@@ -108,6 +109,8 @@ export default function DmPage({ params }: { params: Promise<{ userId: string }>
           )}
         </div>
       )}
+
+      {contextItem && <CoinFlipBanner itemId={contextItem.id} myUserId={myId} />}
 
       {/* Loads ALL messages between these two users */}
       <MessageThread

@@ -122,6 +122,18 @@ export async function getCoinFlipOffersBySeller(sellerId: string): Promise<CoinF
   return rows.map(rowToOffer);
 }
 
+export async function getActiveCoinFlipForItem(itemId: string, userId: string): Promise<CoinFlipOffer | null> {
+  const db = sql();
+  const rows = await db`
+    SELECT * FROM coin_flip_offers
+    WHERE item_id = ${itemId}
+      AND (buyer_id = ${userId} OR seller_id = ${userId})
+      AND status IN ('pending', 'accepted', 'flipped')
+    ORDER BY created_at DESC LIMIT 1
+  `;
+  return rows[0] ? rowToOffer(rows[0]) : null;
+}
+
 export async function incrementPaymentStrike(userId: string): Promise<number> {
   const db = sql();
   const rows = await db`

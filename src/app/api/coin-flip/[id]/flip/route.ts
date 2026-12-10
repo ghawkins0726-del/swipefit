@@ -3,7 +3,7 @@ import { randomInt } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
-import { getItemById, getOrCreateUser, createOrder, sendMessage, createNotification } from '@/lib/db';
+import { getItemById, getOrCreateUser, createOrder, cancelOrderAndReleaseItem, sendMessage, createNotification, updateOrderStatus, setOrderPaymentIntent } from '@/lib/db';
 import {
   getCoinFlipOfferById,
   updateCoinFlipOfferStatus,
@@ -68,6 +68,35 @@ async function postHandler(
   const didFlip = await updateCoinFlipOfferStatusConditional(id, 'accepted', 'flipped', { flipResult });
   if (!didFlip) return NextResponse.json({ error: 'Flip already in progress or completed' }, { status: 409 });
 
+  // Claim the item and create the order BEFORE charging. If the charge later
+  // fails, cancelOrderAndReleaseItem rolls it back atomically. This eliminates
+  // the window where a successful charge has no matching order row.
+  const now = Date.now();
+  const orderId = uuid();
+  const order: Order = {
+    id: orderId,
+    buyerId,
+    sellerId: offer.sellerId,
+    itemId: offer.itemId,
+    amount: chargeAmount,
+    status: 'pending_payment',
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await createOrder(order);
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'ITEM_ALREADY_SOLD') {
+      await updateCoinFlipOfferStatus(id, 'cancelled', { flipResult });
+      return NextResponse.json({ error: 'Item was just purchased by someone else', code: 'item_already_sold' }, { status: 409 });
+    }
+    if (err instanceof Error && err.message === 'TOO_MANY_PENDING_ORDERS') {
+      await updateCoinFlipOfferStatus(id, 'cancelled', { flipResult });
+      return NextResponse.json({ error: 'Too many pending orders', code: 'too_many_pending' }, { status: 429 });
+    }
+    throw err;
+  }
+
   // Attempt off-session charge
   let paymentIntentId: string;
   try {
@@ -83,10 +112,12 @@ async function postHandler(
     });
     paymentIntentId = pi.id;
   } catch (err) {
+    // Charge failed — release the item reservation
+    await cancelOrderAndReleaseItem(orderId);
+
     const strikes = await incrementPaymentStrike(buyerId);
     await updateCoinFlipOfferStatus(id, 'payment_failed', { flipResult });
 
-    const now = Date.now();
     const failureMsg = `⚠ Your payment of $${chargeAmount} failed. This is strike ${strikes} of 3. Three strikes results in indefinite account suspension pending review. Update your card and contact support.`;
 
     await sendMessage({
@@ -130,46 +161,11 @@ async function postHandler(
     }, { status: 402 });
   }
 
-  // Payment succeeded — create order, mark completed.
-  const now = Date.now();
-  const order: Order = {
-    id: uuid(),
-    buyerId,
-    sellerId: offer.sellerId,
-    itemId: offer.itemId,
-    amount: chargeAmount,
-    status: 'processing',
-    createdAt: now,
-    updatedAt: now,
-  };
-  // The charge already captured. If the item was bought out from under this flip
-  // between the pre-check (line 47) and here, createOrder throws ITEM_ALREADY_SOLD
-  // — refund the buyer rather than leave them charged with no order.
-  try {
-    await createOrder(order);
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'ITEM_ALREADY_SOLD') {
-      await stripe.refunds.create({ payment_intent: paymentIntentId });
-      await updateCoinFlipOfferStatus(id, 'cancelled', { flipResult, stripePaymentIntentId: paymentIntentId });
-      const refundMsg = `The item sold before your flip could complete, so your $${chargeAmount} payment was fully refunded. No charge stands.`;
-      await sendMessage({
-        id: uuid(), senderId: 'system', senderName: 'Wove',
-        receiverId: buyerId, itemId: offer.itemId,
-        text: refundMsg, read: false, createdAt: now,
-        replyToId: null, replyToText: null, replyToSender: null, reactions: {},
-      });
-      await createNotification({
-        id: `notif_${now}_${uuid().slice(0, 8)}`,
-        userId: buyerId, type: 'coin_flip_result',
-        title: 'Flip voided — you were refunded',
-        body: refundMsg,
-        payload: JSON.stringify({ coinFlipId: id }),
-        createdAt: now,
-      });
-      return NextResponse.json({ error: 'Item was just purchased by someone else — your payment was refunded', code: 'item_already_sold' }, { status: 409 });
-    }
-    throw err;
-  }
+  // Charge succeeded — promote order and record the payment intent
+  await Promise.all([
+    updateOrderStatus(orderId, 'processing'),
+    setOrderPaymentIntent(orderId, paymentIntentId),
+  ]);
   await updateCoinFlipOfferStatus(id, 'completed', { flipResult, stripePaymentIntentId: paymentIntentId });
 
   const resultMsg = flipResult === 'win'
@@ -194,7 +190,7 @@ async function postHandler(
       userId: buyerId, type: 'coin_flip_result',
       title: flipResult === 'win' ? '🪙 You won the flip!' : '💸 You lost the flip',
       body: flipResult === 'win' ? `Paid $${offer.winAmount} — great deal!` : `Paid $${offer.lossAmount}`,
-      payload: JSON.stringify({ coinFlipId: id, orderId: order.id, flipResult }),
+      payload: JSON.stringify({ coinFlipId: id, orderId, flipResult }),
       createdAt: now,
     }),
     createNotification({
@@ -202,12 +198,12 @@ async function postHandler(
       userId: offer.sellerId, type: 'coin_flip_result',
       title: 'Coin flip completed',
       body: flipResult === 'win' ? `Buyer paid $${offer.winAmount}` : `Buyer paid $${offer.lossAmount}`,
-      payload: JSON.stringify({ coinFlipId: id, orderId: order.id, flipResult }),
+      payload: JSON.stringify({ coinFlipId: id, orderId, flipResult }),
       createdAt: now,
     }),
   ]);
 
-  return NextResponse.json({ flipResult, chargeAmount, orderId: order.id });
+  return NextResponse.json({ flipResult, chargeAmount, orderId });
 }
 
 export const POST = coinFlipGate(postHandler);
