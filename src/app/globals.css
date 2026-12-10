@@ -229,7 +229,7 @@ button, a {
 /* ─── Form input ────────────────────────────────────────────────────────────── */
 .sf-input {
   width: 100%;
-  background: #FFFFFF;
+  background: var(--sf-surface);
   border: 1px solid var(--sf-border);
   border-radius: 12px;
   padding: 12px 16px;

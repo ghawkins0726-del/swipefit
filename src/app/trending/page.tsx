@@ -29,14 +29,14 @@ export default function TrendingPage() {
   const rest = filtered.slice(3);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="flex flex-col min-h-screen bg-black">
       {/* Header */}
-      <div className="bg-[#161616] border-b border-gray-100 px-5 pt-12 pb-4">
+      <div className="bg-[#161616] border-b border-[#2a2a2a] px-5 pt-12 pb-4">
         <div className="flex items-center gap-2 mb-4">
           <div className="w-8 h-8 bg-gradient-to-br from-orange-400 to-[#E63946] rounded-xl flex items-center justify-center">
             <TrendingUp size={16} className="text-white" />
           </div>
-          <h1 className="text-xl font-black text-gray-900">Trending Now</h1>
+          <h1 className="text-xl font-black text-white">Trending Now</h1>
         </div>
         {/* Category filter */}
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
@@ -45,8 +45,8 @@ export default function TrendingPage() {
               onClick={() => setCat(c)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors capitalize ${
                 cat === c
-                  ? 'bg-gray-900 text-white border-gray-900'
-                  : 'bg-[#161616] text-gray-600 border-gray-200'
+                  ? 'bg-[#E63946] text-white border-[#E63946]'
+                  : 'bg-[#161616] text-[#AAAAAA] border-[#2a2a2a]'
               }`}
             >
               {c}
@@ -65,7 +65,7 @@ export default function TrendingPage() {
             {/* Top 3 podium */}
             {top3.length > 0 && (
               <div className="mb-6">
-                <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                <h2 className="text-xs font-bold text-[#AAAAAA] uppercase tracking-widest mb-3 flex items-center gap-1.5">
                   <Flame size={12} className="text-orange-400" /> This Week&apos;s Hot
                 </h2>
                 <div className="flex gap-2.5">
@@ -73,7 +73,7 @@ export default function TrendingPage() {
                     <Link key={item.id} href={`/item/${item.id}`}
                       className="flex-1 bg-[#161616] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
                     >
-                      <div className="relative aspect-square bg-zinc-100">
+                      <div className="relative aspect-square bg-white/5">
                         <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
                         <div className={`absolute top-2 left-2 w-5 h-5 rounded-full flex items-center justify-center text-xs font-black text-white ${
                           i === 0 ? 'bg-yellow-400' : i === 1 ? 'bg-gray-400' : 'bg-amber-700'
@@ -82,11 +82,11 @@ export default function TrendingPage() {
                         </div>
                       </div>
                       <div className="p-2">
-                        <p className="font-bold text-xs text-gray-800 truncate">{item.title}</p>
+                        <p className="font-bold text-xs text-white truncate">{item.title}</p>
                         <p className="text-[#E63946] font-black text-sm">${item.price}</p>
                         <div className="flex items-center gap-1">
                           <Heart size={9} className="text-pink-400 fill-pink-300" />
-                          <span className="text-xs text-gray-400">{item.likes}</span>
+                          <span className="text-xs text-[#AAAAAA]">{item.likes}</span>
                         </div>
                       </div>
                     </Link>
@@ -98,32 +98,32 @@ export default function TrendingPage() {
             {/* Rest of the list */}
             {rest.length > 0 && (
               <div>
-                <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Rising</h2>
+                <h2 className="text-xs font-bold text-[#AAAAAA] uppercase tracking-widest mb-3">Rising</h2>
                 <div className="space-y-2.5">
                   {rest.map((item, i) => (
                     <Link key={item.id} href={`/item/${item.id}`}
                       className="flex items-center gap-3 bg-[#161616] rounded-2xl p-3 shadow-sm hover:shadow-md transition-shadow"
                     >
-                      <span className="text-gray-300 font-black text-sm w-6 text-center">{i + 4}</span>
-                      <div className="w-16 h-16 rounded-xl bg-zinc-100 overflow-hidden flex-shrink-0">
+                      <span className="text-white/40 font-black text-sm w-6 text-center">{i + 4}</span>
+                      <div className="w-16 h-16 rounded-xl bg-white/5 overflow-hidden flex-shrink-0">
                         <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-bold text-gray-800 text-sm truncate">{item.title}</p>
-                        <p className="text-gray-400 text-xs">{item.brand} · {item.size}</p>
+                        <p className="font-bold text-white text-sm truncate">{item.title}</p>
+                        <p className="text-[#AAAAAA] text-xs">{item.brand} · {item.size}</p>
                         <div className="flex items-center gap-3 mt-1">
                           <div className="flex items-center gap-1">
                             <Heart size={10} className="text-pink-400 fill-pink-300" />
-                            <span className="text-xs text-gray-400">{item.likes}</span>
+                            <span className="text-xs text-[#AAAAAA]">{item.likes}</span>
                           </div>
                           <div className="flex items-center gap-1">
                             <Eye size={10} className="text-blue-300" />
-                            <span className="text-xs text-gray-400">{item.views}</span>
+                            <span className="text-xs text-[#AAAAAA]">{item.views}</span>
                           </div>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-black text-gray-900">${item.price}</p>
+                        <p className="font-black text-white">${item.price}</p>
                       </div>
                     </Link>
                   ))}

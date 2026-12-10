@@ -93,7 +93,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
       <div className="px-5 pt-2 pb-5 flex flex-col items-center text-center">
 
         {/* Avatar */}
-        <div className="w-24 h-24 rounded-full overflow-hidden bg-[#F2F2F2] flex items-center justify-center border-[2px] border-[#2a2a2a]">
+        <div className="w-24 h-24 rounded-full overflow-hidden bg-[#262626] flex items-center justify-center border-[2px] border-[#2a2a2a]">
           {profile.avatar
             ? <img src={profile.avatar} alt={profile.name} className="w-full h-full object-cover" />
             : <span className="text-4xl font-black text-white">{profile.name[0]?.toUpperCase()}</span>}
@@ -140,7 +140,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
             {/* Message */}
             <Link
               href={`/messages/dm/${profile.id}`}
-              className="flex items-center justify-center gap-2 h-10 px-5 bg-[#F2F2F2] rounded-full font-semibold text-[14px] text-white active:opacity-70 transition-opacity flex-1"
+              className="flex items-center justify-center gap-2 h-10 px-5 bg-[#262626] rounded-full font-semibold text-[14px] text-white active:opacity-70 transition-opacity flex-1"
             >
               <Send size={15} />
               Message
@@ -171,7 +171,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
       <div className="flex-1 pb-28">
         {listings.length === 0 ? (
           <div className="flex flex-col items-center text-center py-20 px-6">
-            <div className="w-14 h-14 bg-[#F2F2F2] rounded-2xl flex items-center justify-center mb-3">
+            <div className="w-14 h-14 bg-[#262626] rounded-2xl flex items-center justify-center mb-3">
               <ShoppingBag size={24} className="text-[#CCCCCC]" />
             </div>
             <p className="font-bold text-white text-[15px]">No listings yet</p>
@@ -185,7 +185,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
               <Link
                 key={item.id}
                 href={`/item/${item.id}`}
-                className="relative aspect-[3/4] bg-[#F2F2F2] overflow-hidden active:opacity-80 transition-opacity"
+                className="relative aspect-[3/4] bg-[#262626] overflow-hidden active:opacity-80 transition-opacity"
               >
                 {item.images?.[0] && (
                   <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />

@@ -221,13 +221,13 @@ function OrderDetailInner() {
       <div className="flex-1 px-4 py-5 pb-24 space-y-4">
         {/* Payment success banner */}
         {paymentSuccess && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3.5 flex items-center gap-3">
+          <div className="bg-emerald-500/15 border border-emerald-500/30 rounded-2xl px-4 py-3.5 flex items-center gap-3">
             <div className="w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center flex-shrink-0">
               <Sparkles size={15} className="text-white" />
             </div>
             <div>
               <p className="font-bold text-emerald-800 text-sm">Payment confirmed!</p>
-              <p className="text-emerald-600 text-xs mt-0.5">The seller has been notified and will ship soon.</p>
+              <p className="text-emerald-400 text-xs mt-0.5">The seller has been notified and will ship soon.</p>
             </div>
           </div>
         )}

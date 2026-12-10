@@ -65,7 +65,7 @@ export default function DashboardPage() {
   const stats = [
     { icon: <Eye size={18} className="text-blue-500" />, label: 'Total Views', value: analytics?.totalViews.toLocaleString() ?? '0', bg: 'bg-blue-500/10' },
     { icon: <Heart size={18} className="text-[#E63946]" />, label: 'Total Likes', value: analytics?.totalLikes.toLocaleString() ?? '0', bg: 'bg-[#E63946]/10' },
-    { icon: <ShoppingBag size={18} className="text-emerald-500" />, label: 'Items Sold', value: analytics?.totalSold ?? 0, bg: 'bg-emerald-50' },
+    { icon: <ShoppingBag size={18} className="text-emerald-500" />, label: 'Items Sold', value: analytics?.totalSold ?? 0, bg: 'bg-emerald-500/15' },
     { icon: <TrendingUp size={18} className="text-[#E63946]" />, label: 'Conversion', value: `${analytics?.conversionRate}%`, bg: 'bg-[#E63946]/10' },
   ];
 
@@ -74,12 +74,12 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col min-h-screen bg-black">
       {/* Header */}
-      <div className="bg-[#161616] border-b border-gray-100 px-5 pt-12 pb-4">
+      <div className="bg-[#161616] border-b border-[#2a2a2a] px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-4">
           <button onClick={() => router.back()} className="w-8 h-8 flex items-center justify-center">
-            <ArrowLeft size={20} className="text-gray-600" />
+            <ArrowLeft size={20} className="text-[#AAAAAA]" />
           </button>
-          <h1 className="text-xl font-black text-gray-900">Seller Dashboard</h1>
+          <h1 className="text-xl font-black text-white">Seller Dashboard</h1>
           {pendingOffers.length > 0 && (
             <div className="ml-auto bg-[#E63946]/100 text-white text-xs font-bold px-2 py-0.5 rounded-full">
               {pendingOffers.length} offers
@@ -88,11 +88,11 @@ export default function DashboardPage() {
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
+        <div className="flex gap-1 bg-white/5 rounded-xl p-1">
           {(['overview', 'listings', 'offers'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`flex-1 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
-                tab === t ? 'bg-[#161616] text-gray-900 shadow-sm' : 'text-gray-500'
+                tab === t ? 'bg-[#161616] text-white shadow-sm' : 'text-[#AAAAAA]'
               }`}
             >
               {t}
@@ -113,8 +113,8 @@ export default function DashboardPage() {
               {stats.map(({ icon, label, value, bg }) => (
                 <div key={label} className="bg-[#161616] rounded-2xl p-4 shadow-sm">
                   <div className={`w-9 h-9 ${bg} rounded-xl flex items-center justify-center mb-3`}>{icon}</div>
-                  <p className="text-2xl font-black text-gray-900">{value}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">{label}</p>
+                  <p className="text-2xl font-black text-white">{value}</p>
+                  <p className="text-xs text-[#AAAAAA] mt-0.5">{label}</p>
                 </div>
               ))}
             </div>
@@ -132,17 +132,17 @@ export default function DashboardPage() {
             {/* 7-day activity */}
             {analytics?.recentSwipes && analytics.recentSwipes.length > 0 && (
               <div className="bg-[#161616] rounded-2xl p-4 shadow-sm">
-                <h3 className="font-bold text-gray-700 text-sm mb-3">7-Day Engagement</h3>
+                <h3 className="font-bold text-white text-sm mb-3">7-Day Engagement</h3>
                 <div className="flex items-end gap-1.5 h-20">
                   {analytics.recentSwipes.map(({ day, count }) => {
                     const max = Math.max(...analytics.recentSwipes.map(r => r.count));
                     const pct = max > 0 ? (count / max) * 100 : 0;
                     return (
                       <div key={day} className="flex-1 flex flex-col items-center gap-1">
-                        <div className="w-full bg-red-100 rounded-t-sm" style={{ height: `${Math.max(pct, 4)}%` }}>
+                        <div className="w-full bg-red-500/15 rounded-t-sm" style={{ height: `${Math.max(pct, 4)}%` }}>
                           <div className="w-full h-full bg-[#E63946] rounded-t-sm" />
                         </div>
-                        <span className="text-xs text-gray-400">{day.slice(5)}</span>
+                        <span className="text-xs text-[#AAAAAA]">{day.slice(5)}</span>
                       </div>
                     );
                   })}
@@ -152,15 +152,15 @@ export default function DashboardPage() {
 
             {/* Quick actions */}
             <div className="bg-[#161616] rounded-2xl shadow-sm overflow-hidden">
-              <Link href="/sell" className="flex items-center gap-3 px-4 py-3.5 border-b border-gray-50 hover:bg-gray-50">
+              <Link href="/sell" className="flex items-center gap-3 px-4 py-3.5 border-b border-[#2a2a2a] hover:bg-white/5">
                 <ShoppingBag size={18} className="text-[#E63946]" />
-                <span className="flex-1 text-sm font-semibold text-gray-700">List new item</span>
-                <ChevronRight size={16} className="text-gray-300" />
+                <span className="flex-1 text-sm font-semibold text-white">List new item</span>
+                <ChevronRight size={16} className="text-white/40" />
               </Link>
-              <Link href="/trending" className="flex items-center gap-3 px-4 py-3.5 hover:bg-gray-50">
+              <Link href="/trending" className="flex items-center gap-3 px-4 py-3.5 hover:bg-white/5">
                 <TrendingUp size={18} className="text-orange-400" />
-                <span className="flex-1 text-sm font-semibold text-gray-700">See what's trending</span>
-                <ChevronRight size={16} className="text-gray-300" />
+                <span className="flex-1 text-sm font-semibold text-white">See what's trending</span>
+                <ChevronRight size={16} className="text-white/40" />
               </Link>
             </div>
           </div>
@@ -171,8 +171,8 @@ export default function DashboardPage() {
           <div className="space-y-2.5">
             {analytics?.items.length === 0 ? (
               <div className="text-center py-16">
-                <ShoppingBag size={36} className="text-gray-200 mx-auto mb-3" />
-                <p className="text-gray-400 text-sm">No listings yet</p>
+                <ShoppingBag size={36} className="text-white/40 mx-auto mb-3" />
+                <p className="text-[#AAAAAA] text-sm">No listings yet</p>
                 <Link href="/sell"
                   className="inline-block mt-4 bg-[#E63946] text-white px-6 py-2.5 rounded-full font-semibold text-sm">
                   List your first item
@@ -182,26 +182,26 @@ export default function DashboardPage() {
               <Link key={item.id} href={`/item/${item.id}`}
                 className="flex items-center gap-3 bg-[#161616] rounded-2xl p-3 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="w-16 h-16 rounded-xl bg-zinc-100 overflow-hidden flex-shrink-0">
+                <div className="w-16 h-16 rounded-xl bg-white/5 overflow-hidden flex-shrink-0">
                   <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-gray-800 text-sm truncate">{item.title}</p>
+                  <p className="font-bold text-white text-sm truncate">{item.title}</p>
                   <div className="flex items-center gap-3 mt-0.5">
-                    <div className="flex items-center gap-1"><Eye size={10} className="text-gray-300" /><span className="text-xs text-gray-400">{item.views}</span></div>
-                    <div className="flex items-center gap-1"><Heart size={10} className="text-pink-300" /><span className="text-xs text-gray-400">{item.likes}</span></div>
+                    <div className="flex items-center gap-1"><Eye size={10} className="text-white/40" /><span className="text-xs text-[#AAAAAA]">{item.views}</span></div>
+                    <div className="flex items-center gap-1"><Heart size={10} className="text-pink-300" /><span className="text-xs text-[#AAAAAA]">{item.likes}</span></div>
                   </div>
                   <div className="flex items-center gap-1 mt-1">
-                    <Clock size={10} className="text-gray-300" />
-                    <span className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleDateString()}</span>
+                    <Clock size={10} className="text-white/40" />
+                    <span className="text-xs text-[#AAAAAA]">{new Date(item.createdAt).toLocaleDateString()}</span>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="font-black text-gray-900">${item.price}</p>
+                  <p className="font-black text-white">${item.price}</p>
                   {item.sold ? (
-                    <span className="text-xs bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full font-semibold">Sold</span>
+                    <span className="text-xs bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded-full font-semibold">Sold</span>
                   ) : (
-                    <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-semibold">Active</span>
+                    <span className="text-xs bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded-full font-semibold">Active</span>
                   )}
                 </div>
               </Link>
@@ -214,30 +214,30 @@ export default function DashboardPage() {
           <div className="space-y-3">
             {offers.length === 0 ? (
               <div className="text-center py-16">
-                <DollarSign size={36} className="text-gray-200 mx-auto mb-3" />
-                <p className="text-gray-400 text-sm">No offers yet</p>
+                <DollarSign size={36} className="text-white/40 mx-auto mb-3" />
+                <p className="text-[#AAAAAA] text-sm">No offers yet</p>
               </div>
             ) : offers.map(offer => (
               <div key={offer.id} className="bg-[#161616] rounded-2xl p-4 shadow-sm">
                 <div className="flex gap-3">
                   {offer.item && (
-                    <div className="w-14 h-14 rounded-xl bg-zinc-100 overflow-hidden flex-shrink-0">
+                    <div className="w-14 h-14 rounded-xl bg-white/5 overflow-hidden flex-shrink-0">
                       <img src={offer.item.images[0]} alt={offer.item.title} className="w-full h-full object-cover" />
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-gray-800 text-sm truncate">{offer.item?.title ?? 'Item'}</p>
-                    <p className="text-gray-400 text-xs">Listed at ${offer.item?.price}</p>
+                    <p className="font-bold text-white text-sm truncate">{offer.item?.title ?? 'Item'}</p>
+                    <p className="text-[#AAAAAA] text-xs">Listed at ${offer.item?.price}</p>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-xl font-black text-[#E63946]">${offer.amount}</span>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                        offer.status === 'pending' ? 'bg-yellow-100 text-yellow-600'
-                        : offer.status === 'accepted' ? 'bg-emerald-100 text-emerald-600'
-                        : 'bg-red-100 text-red-500'
+                        offer.status === 'pending' ? 'bg-yellow-500/15 text-yellow-400'
+                        : offer.status === 'accepted' ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-red-500/15 text-red-500'
                       }`}>{offer.status}</span>
                     </div>
                     {offer.message && (
-                      <p className="text-xs text-gray-500 mt-1 italic">&ldquo;{offer.message}&rdquo;</p>
+                      <p className="text-xs text-[#AAAAAA] mt-1 italic">&ldquo;{offer.message}&rdquo;</p>
                     )}
                   </div>
                 </div>

@@ -25,13 +25,13 @@ export default function OrderTracking({ order }: Props) {
 
   if (cancelled) {
     return (
-      <div className="bg-gray-50 rounded-2xl p-4 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
-          <X size={18} className="text-gray-400" />
+      <div className="bg-white/5 rounded-2xl p-4 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center">
+          <X size={18} className="text-[#AAAAAA]" />
         </div>
         <div>
-          <p className="font-bold text-gray-700">Order Cancelled</p>
-          <p className="text-xs text-gray-400 mt-0.5">This order was cancelled</p>
+          <p className="font-bold text-white">Order Cancelled</p>
+          <p className="text-xs text-[#AAAAAA] mt-0.5">This order was cancelled</p>
         </div>
       </div>
     );
@@ -48,27 +48,27 @@ export default function OrderTracking({ order }: Props) {
             {/* Icon + line */}
             <div className="flex flex-col items-center">
               <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${
-                done   ? 'bg-[#0A0A0A]'  :
+                done   ? 'bg-emerald-500' :
                 active ? 'bg-[#E63946]' :
-                         'bg-gray-100'
+                         'bg-white/5'
               }`}>
                 {done ? (
                   <Check size={14} className="text-white" />
                 ) : (
-                  <div className={`w-2.5 h-2.5 rounded-full ${active ? 'bg-white' : 'bg-gray-300'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${active ? 'bg-white' : 'bg-white/15'}`} />
                 )}
               </div>
               {i < STEPS.length - 1 && (
-                <div className={`w-0.5 h-8 mt-0.5 ${done ? 'bg-[#0A0A0A]/30' : 'bg-gray-100'}`} />
+                <div className={`w-0.5 h-8 mt-0.5 ${done ? 'bg-emerald-500/40' : 'bg-white/5'}`} />
               )}
             </div>
 
             {/* Label */}
             <div className="pb-6">
-              <p className={`text-sm font-bold leading-tight ${future ? 'text-gray-300' : 'text-gray-800'}`}>
+              <p className={`text-sm font-bold leading-tight ${future ? 'text-white/40' : 'text-white'}`}>
                 {step.label}
               </p>
-              <p className={`text-xs mt-0.5 ${active ? 'text-[#E63946] font-semibold' : future ? 'text-gray-200' : 'text-gray-400'}`}>
+              <p className={`text-xs mt-0.5 ${active ? 'text-[#E63946] font-semibold' : future ? 'text-white/40' : 'text-[#AAAAAA]'}`}>
                 {active && order.status === 'shipped' && order.trackingNumber
                   ? `Tracking: ${order.trackingNumber}`
                   : step.sub}

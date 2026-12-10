@@ -49,7 +49,7 @@ function AudioBubble({ src }: { src: string }) {
   const displayTime = (playing || current > 0) ? fmt(current) : duration > 0 ? fmt(duration) : '0:00';
 
   return (
-    <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-[20px] min-w-[180px] max-w-[240px] bg-[#F2F2F2]">
+    <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-[20px] min-w-[180px] max-w-[240px] bg-[#262626]">
       <audio
         ref={audioRef}
         src={src}
@@ -59,15 +59,15 @@ function AudioBubble({ src }: { src: string }) {
       />
       <button
         onClick={toggle}
-        className="w-9 h-9 rounded-full bg-[#0A0A0A] flex items-center justify-center flex-shrink-0 active:scale-95 transition-transform"
+        className="w-9 h-9 rounded-full bg-[#E63946] flex items-center justify-center flex-shrink-0 active:scale-95 transition-transform"
       >
         {playing
           ? <Pause size={13} className="text-white fill-white" />
           : <Play  size={13} className="text-white fill-white ml-0.5" />}
       </button>
       <div className="flex-1 min-w-0">
-        <div className="relative h-[3px] bg-[#D0D0D0] rounded-full overflow-hidden mb-1.5">
-          <div className="absolute left-0 top-0 h-full bg-[#0A0A0A] rounded-full transition-all duration-100"
+        <div className="relative h-[3px] bg-white/15 rounded-full overflow-hidden mb-1.5">
+          <div className="absolute left-0 top-0 h-full bg-[#E63946] rounded-full transition-all duration-100"
             style={{ width: `${progress}%` }} />
         </div>
         <span className="text-[11px] text-[#888] font-medium tabular-nums">{displayTime}</span>
@@ -145,7 +145,7 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
 
         {/* Other user avatar */}
         {!isOwn && (
-          <div className="w-7 h-7 rounded-full overflow-hidden bg-[#F2F2F2] flex items-center justify-center flex-shrink-0 mb-0.5">
+          <div className="w-7 h-7 rounded-full overflow-hidden bg-[#262626] flex items-center justify-center flex-shrink-0 mb-0.5">
             {otherAvatar
               ? <img src={otherAvatar} alt="" className="w-full h-full object-cover" />
               : <span className="text-xs font-black text-white">{message.senderName[0]?.toUpperCase()}</span>}
@@ -167,7 +167,7 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
                   {e}
                 </button>
               ))}
-              <div className="w-px bg-[#F0F0F0] mx-1" />
+              <div className="w-px bg-white/15 mx-1" />
               <button
                 onClick={() => { setShowPicker(false); onReply(message); }}
                 className="flex items-center justify-center active:scale-90 transition-transform"
@@ -186,7 +186,7 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
 
           {/* Reply quote strip */}
           {message.replyToText && (
-            <div className={`mb-1 px-3 py-1.5 rounded-xl border-l-[3px] border-[#AAAAAA] bg-[#F5F5F5] max-w-full`}>
+            <div className={`mb-1 px-3 py-1.5 rounded-xl border-l-[3px] border-[#AAAAAA] bg-white/5 max-w-full`}>
               <p className="text-[11px] font-bold text-[#555] mb-0.5">{message.replyToSender}</p>
               <p className="text-[12px] text-[#888] truncate">{previewText(message.replyToText)}</p>
             </div>
@@ -205,14 +205,14 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
             {parsed.kind === 'text' && (
               <div className={`px-4 py-2.5 text-[14px] leading-relaxed break-words ${
                 isOwn
-                  ? 'bg-[#F2F2F2] text-white rounded-[20px] rounded-br-[6px]'
-                  : 'bg-[#F2F2F2] text-white rounded-[20px] rounded-bl-[6px]'
+                  ? 'bg-[#E63946] text-white rounded-[20px] rounded-br-[6px]'
+                  : 'bg-[#262626] text-white rounded-[20px] rounded-bl-[6px]'
               }`}>
                 {parsed.content}
               </div>
             )}
             {parsed.kind !== 'text' && !isTrustedMediaUrl(parsed.content) && (
-              <div className="px-4 py-2.5 text-[13px] italic text-white/50 bg-[#F2F2F2] rounded-[20px]">
+              <div className="px-4 py-2.5 text-[13px] italic text-white/50 bg-[#262626] rounded-[20px]">
                 Attachment unavailable
               </div>
             )}

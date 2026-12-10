@@ -169,12 +169,12 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
         <>
           <div className="fixed inset-0 bg-black/40 z-50" onClick={() => setShowMediaSheet(false)} />
           <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#161616] rounded-t-3xl px-4 pt-4 pb-10 safe-area-bottom">
-            <div className="w-10 h-1 bg-[#E0E0E0] rounded-full mx-auto mb-5" />
+            <div className="w-10 h-1 bg-white/15 rounded-full mx-auto mb-5" />
             <button
               onClick={() => cameraInputRef.current?.click()}
-              className="w-full flex items-center gap-4 py-4 border-b border-[#2a2a2a] active:bg-[#F9F9F9] rounded-xl px-2"
+              className="w-full flex items-center gap-4 py-4 border-b border-[#2a2a2a] active:bg-white/5 rounded-xl px-2"
             >
-              <div className="w-11 h-11 bg-[#F2F2F2] rounded-full flex items-center justify-center flex-shrink-0">
+              <div className="w-11 h-11 bg-[#262626] rounded-full flex items-center justify-center flex-shrink-0">
                 <Camera size={20} className="text-white" />
               </div>
               <div className="text-left">
@@ -184,9 +184,9 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
             </button>
             <button
               onClick={() => galleryInputRef.current?.click()}
-              className="w-full flex items-center gap-4 py-4 active:bg-[#F9F9F9] rounded-xl px-2"
+              className="w-full flex items-center gap-4 py-4 active:bg-white/5 rounded-xl px-2"
             >
-              <div className="w-11 h-11 bg-[#F2F2F2] rounded-full flex items-center justify-center flex-shrink-0">
+              <div className="w-11 h-11 bg-[#262626] rounded-full flex items-center justify-center flex-shrink-0">
                 <ImageIcon size={20} className="text-white" />
               </div>
               <div className="text-left">
@@ -221,7 +221,7 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
         {/* ── Image preview ── */}
         {imagePreview && (
           <div className="flex items-center gap-3 px-4 pt-3 pb-2">
-            <div className="relative w-[72px] h-[72px] rounded-xl overflow-hidden bg-[#F2F2F2] flex-shrink-0">
+            <div className="relative w-[72px] h-[72px] rounded-xl overflow-hidden bg-[#262626] flex-shrink-0">
               <img src={imagePreview.objectUrl} alt="" className="w-full h-full object-cover" />
               <button
                 onClick={() => { URL.revokeObjectURL(imagePreview.objectUrl); setImagePreview(null); }}
@@ -277,7 +277,7 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
               <Camera size={22} className="text-white" />
             </button>
 
-            <div className="flex-1 bg-[#F2F2F2] rounded-[22px] px-4 py-2 flex items-end">
+            <div className="flex-1 bg-[#262626] rounded-[22px] px-4 py-2 flex items-end">
               <textarea
                 ref={textareaRef}
                 value={text}
