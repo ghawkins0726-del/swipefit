@@ -17,15 +17,13 @@ export default function FeedPage() {
 
   useEffect(() => {
     if (!isLoaded || !user) return;
-    const hasOnboarded = localStorage.getItem(`swipefit_onboarded_${user.id}`);
-    if (!hasOnboarded) {
-      localStorage.setItem(`swipefit_onboarded_${user.id}`, '1');
-      router.push('/onboarding');
-      return;
-    }
+    // "Onboarded" comes from the server (a saved user_preferences row), not localStorage (B-04).
     fetch('/api/profile')
-      .then(r => r.json())
-      .then(d => setUnread(d.unreadCount || 0))
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(d => {
+        if (d.onboarded === false) { router.replace('/onboarding'); return; }
+        setUnread(d.unreadCount || 0);
+      })
       .catch(() => {});
   }, [isLoaded, user, router]);
 

@@ -638,11 +638,40 @@ export async function getSwipedItemIds(userId: string): Promise<Set<string>> {
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────────
+const DEFAULT_USER_NAME = 'SwipeFit User';
+
+// Users already ensured by this server instance (B-04). Bounded so a long-lived
+// instance cannot grow it without limit.
+const _ensuredUsers = new Set<string>();
+
+/**
+ * Make sure a `users` row exists before any handler writes to a table that
+ * references it (preferences, taste profile, swipes). One cheap INSERT ... ON
+ * CONFLICT DO NOTHING per user per warm instance; memoised afterwards.
+ */
+export async function ensureUser(userId: string): Promise<void> {
+  if (_ensuredUsers.has(userId)) return;
+  await initDb();
+  const db = sql();
+  await db`INSERT INTO users (id, name, avatar, bio, created_at, total_likes, total_listings, is_premium)
+    VALUES (${userId}, ${DEFAULT_USER_NAME}, ${`https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`}, '', ${Date.now()}, 0, 0, false)
+    ON CONFLICT (id) DO NOTHING`;
+  if (_ensuredUsers.size > 5000) _ensuredUsers.clear();
+  _ensuredUsers.add(userId);
+}
+
 export async function getOrCreateUser(userId: string, displayName?: string): Promise<UserProfile> {
   await initDb();
   const db = sql();
   const rows = await db`SELECT * FROM users WHERE id = ${userId}`;
-  if (rows[0]) return rowToUserProfile(rows[0]);
+  if (rows[0]) {
+    // ensureUser creates rows with the placeholder name; adopt the real display name once it is known.
+    if (displayName && rows[0].name === DEFAULT_USER_NAME && displayName !== DEFAULT_USER_NAME) {
+      await db`UPDATE users SET name = ${displayName} WHERE id = ${userId} AND name = ${DEFAULT_USER_NAME}`;
+      return { ...rowToUserProfile(rows[0]), name: displayName };
+    }
+    return rowToUserProfile(rows[0]);
+  }
   const user: UserProfile = {
     id: userId, name: displayName || 'SwipeFit User',
     avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
@@ -1797,6 +1826,13 @@ export async function saveUserPreferences(prefs: UserPref): Promise<void> {
       budget_tier = EXCLUDED.budget_tier,
       updated_at  = EXCLUDED.updated_at
   `;
+}
+
+/** True once the user has completed onboarding (a user_preferences row exists). */
+export async function hasUserPreferences(userId: string): Promise<boolean> {
+  const db = sql();
+  const rows = await db`SELECT 1 FROM user_preferences WHERE user_id = ${userId} LIMIT 1`;
+  return rows.length > 0;
 }
 
 export async function getUserPreferences(userId: string): Promise<UserPref | null> {

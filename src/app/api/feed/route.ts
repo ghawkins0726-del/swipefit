@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { withAuth } from '@/lib/api-helpers';
 import { getItems, getItemsByIds, getUserSwipes, getSwipedItemIds, getTasteProfile, getItemClassifications, getCollaborativeItemIds, getSimilarUsers, getUserPreferences } from '@/lib/db';
 import { buildUserPreferences, rankItems } from '@/lib/algorithm';
 import { computeStyleDna, computeMatchScore } from '@/lib/styleDna';
@@ -19,10 +19,7 @@ const W_ALGO  = 0.50;
 const W_TASTE = 0.35;
 const W_COLLAB = 0.15;
 
-export async function GET(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
+export const GET = withAuth(async (req: NextRequest, { userId }) => {
   const { searchParams } = new URL(req.url);
   const batchSize = parseInt(searchParams.get('batch') ?? '10');
 
@@ -122,4 +119,4 @@ export async function GET(req: NextRequest) {
     dna,
     tasteActive,
   });
-}
+});

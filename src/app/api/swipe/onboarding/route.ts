@@ -1,14 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import { v4 as uuid } from 'uuid';
 import { getItems, recordSwipe, saveUserPreferences } from '@/lib/db';
 import { Item } from '@/lib/types';
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export const POST = withAuth(async (req: NextRequest, { userId }) => {
+  const body = await parseJson<Record<string, unknown>>(req);
+  if (!body) return apiError.badRequest('Invalid body');
+  const { styles, categories, budget, gender, topSizes, bottomSizes, shoeSizes } = body as {
+    styles?: string[]; categories?: string[]; budget?: string | number; gender?: string;
+    topSizes?: string[]; bottomSizes?: string[]; shoeSizes?: string[];
+  };
 
-  const { styles, categories, budget, gender, topSizes, bottomSizes, shoeSizes } = await req.json();
+  // Persist preferences FIRST: the row doubles as the "has onboarded" marker (B-04), so it must
+  // exist before the client navigates to /feed, and must not depend on the slower swipe loop below.
+  await saveUserPreferences({
+    userId,
+    gender: gender ?? 'all',
+    topSizes: topSizes ?? [],
+    bottomSizes: bottomSizes ?? [],
+    shoeSizes: shoeSizes ?? [],
+    styles: styles ?? [],
+    categories: categories ?? [],
+    budgetTier: budget !== undefined ? parseInt(String(budget), 10) || 1 : 1,
+    updatedAt: Date.now(),
+  });
 
   // Per-category size filter (B-02): each list only constrains its own categories.
   // No excludeIds: onboarding users have no swipe history yet.
@@ -24,7 +40,7 @@ export async function POST(req: NextRequest) {
     score += styleMatches * 3;
     if (categories?.includes(item.category)) score += 2;
     if (categories?.includes(item.subcategory)) score += 1;
-    if (budget !== undefined) score += Math.max(0, 3 - Math.abs(item.priceRange - parseInt(budget)));
+    if (budget !== undefined) score += Math.max(0, 3 - Math.abs(item.priceRange - (parseInt(String(budget), 10) || 0)));
     return { item, score };
   });
 
@@ -42,18 +58,5 @@ export async function POST(req: NextRequest) {
     await recordSwipe({ id: uuid(), userId, itemId: item.id, action, timestamp: now - Math.random() * 86400000 });
   }
 
-  // Persist preferences to DB so they survive device changes and power the feed size filter
-  await saveUserPreferences({
-    userId,
-    gender: gender ?? 'all',
-    topSizes: topSizes ?? [],
-    bottomSizes: bottomSizes ?? [],
-    shoeSizes: shoeSizes ?? [],
-    styles: styles ?? [],
-    categories: categories ?? [],
-    budgetTier: budget !== undefined ? parseInt(budget) : 1,
-    updatedAt: now,
-  });
-
   return NextResponse.json({ bootstrapped: toSwipe.length });
-}
+});

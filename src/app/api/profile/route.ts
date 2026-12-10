@@ -4,7 +4,7 @@ import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import {
   getOrCreateUser, getLikedItems, getNotifications, markAllRead,
   getSellerItems, getOrderCount, getFollowCounts, getSellerRating,
-  getPreferredSizes, savePreferredSizes,
+  getPreferredSizes, savePreferredSizes, hasUserPreferences,
 } from '@/lib/db';
 
 export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
@@ -12,7 +12,7 @@ export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
     // Sync Clerk name into our DB on first load
     const displayName = await getDisplayName('SwipeFit User');
 
-    const [user, liked, listings, notifications, purchaseCount, follow, rating, preferredSizes] =
+    const [user, liked, listings, notifications, purchaseCount, follow, rating, preferredSizes, onboarded] =
       await Promise.all([
         getOrCreateUser(userId, displayName),
         getLikedItems(userId),
@@ -22,6 +22,7 @@ export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
         getFollowCounts(userId),
         getSellerRating(userId),
         getPreferredSizes(userId),
+        hasUserPreferences(userId),
       ]);
 
     const unreadCount = notifications.filter(n => !n.read).length;
@@ -32,6 +33,7 @@ export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
       listings,
       notifications,
       unreadCount,
+      onboarded,
       purchaseCount,
       followers: follow.followers,
       following: follow.following,

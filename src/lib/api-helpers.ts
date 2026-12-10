@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import type { Ratelimit } from '@upstash/ratelimit';
+import { ensureUser } from '@/lib/db';
 import { checkRateLimit, defaultLimiter } from '@/lib/ratelimit';
 
 export type AuthedContext = {
@@ -30,7 +31,8 @@ function resolveLimiter(opts: AuthOptions): Ratelimit | null {
 
 /**
  * Wrap a route handler so it only runs for authenticated requests.
- * Returns 401 automatically when there's no Clerk session.
+ * Returns 401 automatically when there's no Clerk session, and makes sure the
+ * user's DB row exists (B-04) so FK-bound writes cannot fail for new users.
  *
  * Usage:
  *   export const POST = withAuth(async (req, ctx) => {
@@ -49,6 +51,7 @@ export function withAuth<T>(
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const limited = await checkRateLimit(resolveLimiter(opts), userId);
     if (limited) return limited;
+    await ensureUser(userId);
     return handler(req, { userId, getDisplayName: makeDisplayNameResolver() });
   };
 }
@@ -69,6 +72,7 @@ export function withAuthParams<P, T>(
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const limited = await checkRateLimit(resolveLimiter(opts), userId);
     if (limited) return limited;
+    await ensureUser(userId);
     return handler(req, args, { userId, getDisplayName: makeDisplayNameResolver() });
   };
 }

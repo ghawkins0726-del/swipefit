@@ -114,6 +114,8 @@ export default function OnboardingPage() {
   const [styles, setStyles] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [budget, setBudget] = useState<string>('1');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const stepName: Step = STEPS[stepIdx];
   const progress = (stepIdx / (STEPS.length - 1)) * 100;
@@ -124,9 +126,11 @@ export default function OnboardingPage() {
     return true;
   };
 
-  const finish = () => {
+  const finish = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
     if (user?.id) {
-      localStorage.setItem(`swipefit_onboarded_${user.id}`, '1');
       // Store size/gender prefs for client-side filtering
       localStorage.setItem(`swipefit_gender_${user.id}`, gender);
       localStorage.setItem(`swipefit_tops_${user.id}`, topSizes.join(','));
@@ -134,13 +138,19 @@ export default function OnboardingPage() {
       localStorage.setItem(`swipefit_shoes_${user.id}`, shoeSizes.join(','));
     }
 
-    fetch('/api/swipe/onboarding', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ styles, categories, budget, gender, topSizes, bottomSizes, shoeSizes }),
-    }).catch(() => {});
-
-    router.push('/feed');
+    // "Onboarded" is derived from the saved preferences on the server (B-04), so wait for the save.
+    try {
+      const res = await fetch('/api/swipe/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ styles, categories, budget, gender, topSizes, bottomSizes, shoeSizes }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      router.push('/feed');
+    } catch {
+      setSaveError("Couldn't save your preferences. Check your connection and try again.");
+      setSaving(false);
+    }
   };
 
   return (
@@ -337,11 +347,13 @@ export default function OnboardingPage() {
           ) : (
             <button
               onClick={finish}
-              className="w-full bg-[#E63946] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform"
+              disabled={saving}
+              className="w-full bg-[#E63946] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform disabled:opacity-60"
             >
-              Start Discovering <ChevronRight size={18} />
+              {saving ? 'Saving…' : 'Start Discovering'} <ChevronRight size={18} />
             </button>
           )}
+          {saveError && <p role="alert" className="text-center text-sm text-[#FF6B6B] mt-3">{saveError}</p>}
           {stepIdx > 0 && stepName !== 'done' && (
             <button onClick={() => setStepIdx(i => i - 1)}
               className="w-full text-center text-sm text-[#AAAAAA] mt-3 py-2">
