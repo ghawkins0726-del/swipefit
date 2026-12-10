@@ -1,12 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getFollowers } from '@/lib/db';
+import { NextResponse } from 'next/server';
+import { withOptionalAuthParams } from '@/lib/api-helpers';
+import { getFollowers, getUserById, canViewFullProfile } from '@/lib/db';
 
-/** GET → list of users that follow [id]. Public. */
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+/** GET → list of users that follow [id]. Hidden from non-followers when [id] is private. */
+export const GET = withOptionalAuthParams<{ id: string }, unknown>(async (_req, { params }, { userId: viewerId }) => {
   const { id } = await params;
-  const followers = await getFollowers(id, 100);
-  return NextResponse.json(followers);
-}
+  const owner = await getUserById(id);
+  if (!owner) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!(await canViewFullProfile(viewerId, id, !!owner.isPrivate))) {
+    return NextResponse.json({ error: 'This profile is private' }, { status: 403 });
+  }
+  return NextResponse.json(await getFollowers(id, 100));
+});

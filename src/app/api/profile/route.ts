@@ -4,7 +4,7 @@ import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import {
   getOrCreateUser, getLikedItems, getNotifications, markAllRead, updateUser,
   getSellerItems, getOrderCount, getFollowCounts, getSellerRating,
-  getPreferredSizes, savePreferredSizes, hasUserPreferences,
+  getPreferredSizes, savePreferredSizes, togglePrivacy, hasUserPreferences,
 } from '@/lib/db';
 
 export const GET = withAuth(async (_req, { userId, getDisplayName, getImageUrl }) => {
@@ -54,17 +54,19 @@ export const GET = withAuth(async (_req, { userId, getDisplayName, getImageUrl }
 });
 
 /**
- * PATCH /api/profile — notifications read flag and preferred sizes only.
+ * PATCH /api/profile — notifications read flag, preferred sizes and profile privacy (isPrivate).
  * Name/bio/avatar go through /api/profile/update, which validates them (S-13).
  */
 export const PATCH = withAuth(async (req, { userId }) => {
   const body = await parseJson<{
     markNotificationsRead?: boolean;
     preferredSizes?: unknown;
+    isPrivate?: unknown;
   }>(req);
   if (!body) return apiError.badRequest('Invalid body');
 
-  const { markNotificationsRead, preferredSizes } = body;
+  const { markNotificationsRead, preferredSizes, isPrivate } = body;
+  if (isPrivate !== undefined && typeof isPrivate !== 'boolean') return apiError.badRequest('Invalid isPrivate');
   let sizes: string[] | undefined;
   if (preferredSizes !== undefined) {
     const parsed = strList(preferredSizes, 30, 8);
@@ -73,5 +75,6 @@ export const PATCH = withAuth(async (req, { userId }) => {
   }
   if (markNotificationsRead) await markAllRead(userId);
   if (sizes !== undefined) await savePreferredSizes(userId, sizes);
+  if (typeof isPrivate === 'boolean') await togglePrivacy(userId, isPrivate);
   return NextResponse.json({ ok: true });
 });
