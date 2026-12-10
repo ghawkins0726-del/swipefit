@@ -1,19 +1,17 @@
 import { env } from '@/lib/env';
 import { parseMoney } from '@/lib/validate';
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
 import { getStripe } from '@/lib/stripe';
-import { getItemById, createOrder, cancelOrderAndReleaseItem, getOrCreateUser, getOffersByUser } from '@/lib/db';
+import { withAuth, apiError } from '@/lib/api-helpers';
+import { checkoutLimiter } from '@/lib/ratelimit';
+import { getItemById, createOrder, cancelOrderAndReleaseItem, setOrderStripeSession, getOrCreateUser, getOffersByUser } from '@/lib/db';
 import { Order } from '@/lib/db-types';
 
 // Platform takes 10% — seller gets 90%. Tweak here if you change the cut.
 const PLATFORM_FEE_PCT = 0.10;
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
+export const POST = withAuth(async (req: NextRequest, { userId }) => {
   const { itemId, amount } = await req.json();
   if (!itemId || !amount) {
     return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
@@ -81,6 +79,9 @@ export async function POST(req: NextRequest) {
     if (err instanceof Error && err.message === 'ITEM_ALREADY_SOLD') {
       return NextResponse.json({ error: 'Item was just purchased by someone else' }, { status: 409 });
     }
+    if (err instanceof Error && err.message === 'TOO_MANY_PENDING_ORDERS') {
+      return apiError.conflict('You have too many pending orders. Complete or cancel existing ones first.');
+    }
     throw err;
   }
 
@@ -136,5 +137,13 @@ export async function POST(req: NextRequest) {
     throw err;
   }
 
+  // Remember the session so the buyer cancel route and the sweeper can expire it (S-R09).
+  // Best effort: if this fails the sweeper still releases the order, it just can't expire the session.
+  try {
+    await setOrderStripeSession(order.id, session.id);
+  } catch (err) {
+    console.error('[item-checkout] failed to store stripe_session_id', order.id, err);
+  }
+
   return NextResponse.json({ url: session.url, orderId: order.id });
-}
+}, { limiter: checkoutLimiter });

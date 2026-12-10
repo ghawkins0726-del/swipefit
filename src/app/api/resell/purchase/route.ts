@@ -1,23 +1,22 @@
 import { env } from '@/lib/env';
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
 import { getStripe } from '@/lib/stripe';
+import { withAuth, apiError } from '@/lib/api-helpers';
+import { checkoutLimiter } from '@/lib/ratelimit';
 import {
   getResellListingById,
   getItemById,
   getOrCreateUser,
   createResellOrder,
   cancelResellOrderAndReleaseListing,
+  setOrderStripeSession,
 } from '@/lib/db';
 import { Order } from '@/lib/db-types';
 
 const PLATFORM_FEE_PCT = 0.10;
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
+export const POST = withAuth(async (req: NextRequest, { userId }) => {
   const { resellListingId } = await req.json();
   if (!resellListingId) {
     return NextResponse.json({ error: 'Missing resellListingId' }, { status: 400 });
@@ -69,6 +68,9 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     if (err instanceof Error && err.message === 'RESELL_ALREADY_SOLD') {
       return NextResponse.json({ error: 'Listing was just purchased by someone else' }, { status: 409 });
+    }
+    if (err instanceof Error && err.message === 'TOO_MANY_PENDING_ORDERS') {
+      return apiError.conflict('You have too many pending orders. Complete or cancel existing ones first.');
     }
     throw err;
   }
@@ -126,5 +128,12 @@ export async function POST(req: NextRequest) {
     throw err;
   }
 
+  // Remember the session so the buyer cancel route and the sweeper can expire it (S-R09).
+  try {
+    await setOrderStripeSession(orderId, session.id);
+  } catch (err) {
+    console.error('[resell-purchase] failed to store stripe_session_id', orderId, err);
+  }
+
   return NextResponse.json({ url: session.url, orderId });
-}
+}, { limiter: checkoutLimiter });
