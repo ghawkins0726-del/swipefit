@@ -1,9 +1,10 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { Item } from '@/lib/types';
 import SaveCardModal from './SaveCardModal';
+import { useDialogA11y } from '@/lib/hooks/useDialogA11y';
 
 interface CoinFlipModalProps {
   item: Item;
@@ -24,6 +25,8 @@ export default function CoinFlipModal({ item, open, onClose, onSent }: CoinFlipM
   const [showSaveCard, setShowSaveCard] = useState(false);
   const [sent, setSent] = useState(false);
   const sendingRef = useRef(false);
+  const stableOnClose = useCallback(() => onClose(), [onClose]);
+  const dialogRef = useDialogA11y(open, stableOnClose);
 
   const winAmount  = Math.round(item.price * 0.50 * 100) / 100;
   const lossAmount = Math.round(item.price * 1.50 * 100) / 100;
@@ -82,13 +85,17 @@ export default function CoinFlipModal({ item, open, onClose, onSent }: CoinFlipM
           >
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
             <motion.div
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Coin flip offer"
               className="relative bg-[#151515] border border-white/8 rounded-t-3xl p-6 pb-10"
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
             >
               <div className="w-9 h-1 bg-white/15 rounded-full mx-auto mb-5" />
-              <button onClick={onClose} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/8 flex items-center justify-center">
-                <X size={14} className="text-white/50" />
+              <button aria-label="Close" onClick={onClose} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/8 flex items-center justify-center">
+                <X size={14} className="text-white/50" aria-hidden="true" />
               </button>
 
               {/* Step dots */}

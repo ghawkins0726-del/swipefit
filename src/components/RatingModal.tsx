@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Star, X, Check, Loader2 } from 'lucide-react';
+import { useDialogA11y } from '@/lib/hooks/useDialogA11y';
 
 interface RatingModalProps {
   orderId: string;
@@ -26,6 +27,8 @@ export default function RatingModal({
   const [comment, setComment] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle');
   const [error, setError] = useState('');
+  const stableOnClose = useCallback(() => { if (state !== 'loading') onClose(); }, [state, onClose]);
+  const dialogRef = useDialogA11y(open, stableOnClose);
 
   // Pre-fill existing rating if any
   useEffect(() => {
@@ -81,6 +84,10 @@ export default function RatingModal({
           onClick={e => { if (e.target === e.currentTarget && state !== 'loading') onClose(); }}
         >
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rate your seller"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 32, stiffness: 300 }}
             className="w-full bg-[#161616] rounded-t-3xl px-5 pt-5 pb-10"
@@ -101,8 +108,8 @@ export default function RatingModal({
                     <p className="text-[#AAAAAA] text-xs mt-0.5">How was your experience with <span className="font-bold text-white">{sellerName}</span>?</p>
                   </div>
                   {state === 'idle' && (
-                    <button onClick={onClose} className="w-9 h-9 bg-[#1c1c1c] rounded-xl flex items-center justify-center">
-                      <X size={16} className="text-[#B5B5B5]" />
+                    <button aria-label="Close" onClick={onClose} className="w-9 h-9 bg-[#1c1c1c] rounded-xl flex items-center justify-center">
+                      <X size={16} className="text-[#B5B5B5]" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -116,6 +123,7 @@ export default function RatingModal({
                     {[1, 2, 3, 4, 5].map(i => (
                       <button
                         key={i}
+                        aria-label={`${i} star${i > 1 ? 's' : ''} — ${STAR_LABELS[i - 1]}`}
                         onClick={() => setStars(i)}
                         onMouseEnter={() => setHover(i)}
                         className="p-1 transition-transform active:scale-90"

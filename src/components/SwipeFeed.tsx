@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'framer-motion';
 import SwipeCard from './SwipeCard';
 import { Item } from '@/lib/types';
@@ -9,15 +9,29 @@ import { COIN_FLIP_UI } from '@/lib/feature-flags';
 
 interface Props { userId: string; }
 
+/* ── Reduced-motion hook ────────────────────────────────────────── */
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+  return reduced;
+}
+
 /* ── Glow action button ─────────────────────────────────────────── */
 function GlowButton({
-  children, onClick, size = 'md', glowColor, variant = 'dark',
+  children, onClick, size = 'md', glowColor, variant = 'dark', label,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   size?: 'sm' | 'md';
   glowColor: string;
   variant?: 'dark' | 'light';
+  label: string;
 }) {
   const [pressed, setPressed] = useState(false);
   const dim = size === 'sm' ? 54 : 64;
@@ -33,6 +47,7 @@ function GlowButton({
 
   return (
     <button
+      aria-label={label}
       onClick={onClick}
       onMouseDown={() => setPressed(true)}
       onMouseUp={() => setPressed(false)}
@@ -61,17 +76,17 @@ function GlowButton({
 
 /* ── Icons ──────────────────────────────────────────────────────── */
 const UndoIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(210,210,225,0.85)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(210,210,225,0.85)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
   </svg>
 );
 const XIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E63946" strokeWidth="2.8" strokeLinecap="round">
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E63946" strokeWidth="2.8" strokeLinecap="round">
     <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
   </svg>
 );
 const HeartIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="#22c55e" stroke="#22c55e" strokeWidth="1">
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="#22c55e" stroke="#22c55e" strokeWidth="1">
     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
   </svg>
 );
@@ -86,6 +101,8 @@ export default function SwipeFeed({ userId }: Props) {
   const [lastSwiped, setLastSwiped] = useState<{ item: Item & { _reason?: string; matchScore?: number }; action: string } | null>(null);
   const [showCoinFlip, setShowCoinFlip] = useState(false);
   const [swipeError, setSwipeError] = useState<string | null>(null);
+  const reducedMotion = useReducedMotion();
+  const feedRef = useRef<HTMLDivElement>(null);
 
   // Image index lifted here so progress dots can live outside the card
   const [imgIndex, setImgIndex] = useState(0);
@@ -186,12 +203,25 @@ export default function SwipeFeed({ userId }: Props) {
     }
   };
 
-  const exitX      = lastAction === 'like' || lastAction === 'superlike' ? 600 : -600;
-  const exitRotate = lastAction === 'like' || lastAction === 'superlike' ? 22 : -22;
+  const exitX      = reducedMotion ? 0 : (lastAction === 'like' || lastAction === 'superlike' ? 600 : -600);
+  const exitRotate = reducedMotion ? 0 : (lastAction === 'like' || lastAction === 'superlike' ? 22 : -22);
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); handleSwipe('dislike'); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); handleSwipe('like'); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); handleSwipe('superlike'); }
+      else if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); handleUndo(); }
+    };
+    el.addEventListener('keydown', handler);
+    return () => el.removeEventListener('keydown', handler);
+  });
 
   if (loading && stack.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full bg-black">
+      <div className="flex items-center justify-center h-full bg-black" role="status" aria-label="Loading feed">
         <div className="w-8 h-8 border-[3px] border-[#E63946] border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -217,7 +247,11 @@ export default function SwipeFeed({ userId }: Props) {
 
   return (
     <div
-      className="absolute inset-0 bg-black flex flex-col"
+      ref={feedRef}
+      tabIndex={0}
+      role="application"
+      aria-label="Swipe feed — use arrow keys to swipe"
+      className="absolute inset-0 bg-black flex flex-col outline-none"
       style={{ touchAction: 'none', overscrollBehavior: 'none',
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 88px)',
         paddingBottom: 'calc(max(16px, env(safe-area-inset-bottom)) + 72px)',
@@ -236,8 +270,10 @@ export default function SwipeFeed({ userId }: Props) {
             <motion.div
               key={item.id}
               style={{ zIndex: 10 - index, scale: 1 - index * 0.025, y: index * 7 }}
-              exit={{ x: exitX, opacity: 0, rotate: exitRotate,
-                transition: { type: 'spring', stiffness: 260, damping: 26, opacity: { duration: 0.15 } } }}
+              exit={reducedMotion
+                ? { opacity: 0, transition: { duration: 0.15 } }
+                : { x: exitX, opacity: 0, rotate: exitRotate,
+                    transition: { type: 'spring', stiffness: 260, damping: 26, opacity: { duration: 0.15 } } }}
               className="absolute inset-0"
             >
               <SwipeCard
@@ -292,24 +328,24 @@ export default function SwipeFeed({ userId }: Props) {
       {/* ── Action buttons — 4-col grid: dislike · undo · like · coin flip ── */}
       <div className={`grid ${COIN_FLIP_UI ? 'grid-cols-4' : 'grid-cols-3'} items-center z-10 flex-shrink-0 pt-6`}>
         <div className="flex justify-center">
-          <GlowButton size="md" glowColor="#E63946" variant="light" onClick={() => handleSwipe('dislike')}>
+          <GlowButton label="Pass" size="md" glowColor="#E63946" variant="light" onClick={() => handleSwipe('dislike')}>
             <XIcon />
           </GlowButton>
         </div>
         <div className="flex justify-center">
-          <GlowButton size="sm" glowColor="#9696AA" variant="dark" onClick={handleUndo}>
+          <GlowButton label="Undo" size="sm" glowColor="#9696AA" variant="dark" onClick={handleUndo}>
             <UndoIcon />
           </GlowButton>
         </div>
         <div className="flex justify-center">
-          <GlowButton size="md" glowColor="#22C55E" variant="light" onClick={() => handleSwipe('like')}>
+          <GlowButton label="Like" size="md" glowColor="#22C55E" variant="light" onClick={() => handleSwipe('like')}>
             <HeartIcon />
           </GlowButton>
         </div>
         {COIN_FLIP_UI && (
           <div className="flex justify-center">
-            <GlowButton size="sm" glowColor="#FF3B47" variant="dark" onClick={() => setShowCoinFlip(true)}>
-              <span style={{ fontSize: 18 }}>🪙</span>
+            <GlowButton label="Coin flip" size="sm" glowColor="#FF3B47" variant="dark" onClick={() => setShowCoinFlip(true)}>
+              <span aria-hidden="true" style={{ fontSize: 18 }}>🪙</span>
             </GlowButton>
           </div>
         )}
@@ -323,6 +359,7 @@ export default function SwipeFeed({ userId }: Props) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+            role="alert"
             className="absolute bottom-32 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-full font-bold text-xs uppercase tracking-widest text-white bg-[#161616] border border-white/15 shadow-[0_0_24px_rgba(0,0,0,0.6)] whitespace-nowrap"
           >
             {swipeError}

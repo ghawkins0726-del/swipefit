@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check, Loader2, Package2 } from 'lucide-react';
+import { useDialogA11y } from '@/lib/hooks/useDialogA11y';
 
 interface ResellItem {
   id: string;
@@ -47,6 +48,8 @@ function useCountdown(holdsUntil: number | null) {
 }
 
 export default function ResellModal({ orderId, item, onClose }: Props) {
+  const stableOnClose = useCallback(() => onClose(), [onClose]);
+  const dialogRef = useDialogA11y(true, stableOnClose);
   // Demand signal
   const [demandSignal, setDemandSignal] = useState<{ likes: number; views: number; resellCount: number; avgResellPrice: number } | null>(null);
 
@@ -136,6 +139,10 @@ export default function ResellModal({ orderId, item, onClose }: Props) {
 
       {/* Bottom sheet */}
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Resell options"
         className="fixed bottom-0 left-0 right-0 z-50 bg-[#0A0A0A] rounded-t-3xl max-h-[92vh] overflow-y-auto"
         initial={{ y: '100%' }}
         animate={{ y: 0 }}
@@ -149,10 +156,11 @@ export default function ResellModal({ orderId, item, onClose }: Props) {
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <h2 className="text-white font-black text-lg">What do you want to do?</h2>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="w-8 h-8 bg-white/10 rounded-xl flex items-center justify-center"
           >
-            <X size={16} className="text-white" />
+            <X size={16} className="text-white" aria-hidden="true" />
           </button>
         </div>
 

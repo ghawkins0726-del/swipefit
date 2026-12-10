@@ -82,14 +82,14 @@ export default function SwipeCard({ item, onSwipe, isTop, onDragUpdate, imgIndex
             style={{ background: 'linear-gradient(to top, #1a1a1a 0%, transparent 100%)' }} />
 
           {/* LIKE stamp */}
-          <motion.div style={{ opacity: likeOpacity }} className="absolute top-5 left-5 z-10 pointer-events-none">
+          <motion.div aria-hidden="true" style={{ opacity: likeOpacity }} className="absolute top-5 left-5 z-10 pointer-events-none">
             <div className="border-[3px] border-[#00C851] rounded-xl px-4 py-1.5 rotate-[-12deg]">
               <span className="text-[#00C851] font-black text-3xl tracking-widest">LIKE</span>
             </div>
           </motion.div>
 
           {/* NOPE stamp */}
-          <motion.div style={{ opacity: nopeOpacity }} className="absolute top-5 right-5 z-10 pointer-events-none">
+          <motion.div aria-hidden="true" style={{ opacity: nopeOpacity }} className="absolute top-5 right-5 z-10 pointer-events-none">
             <div className="border-[3px] border-[#E63946] rounded-xl px-4 py-1.5 rotate-[12deg]">
               <span className="text-[#E63946] font-black text-3xl tracking-widest">NOPE</span>
             </div>
@@ -105,11 +105,12 @@ export default function SwipeCard({ item, onSwipe, isTop, onDragUpdate, imgIndex
 
           {/* Save / wishlist button */}
           <button
+            aria-label="Save to wishlist"
             className="absolute top-3.5 right-3.5 z-10 w-9 h-9 flex items-center justify-center rounded-full pointer-events-auto"
             style={{ background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(8px)' }}
             onClick={e => e.stopPropagation()}
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round">
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
           </button>
@@ -118,11 +119,13 @@ export default function SwipeCard({ item, onSwipe, isTop, onDragUpdate, imgIndex
           {item.images.length > 1 && (
             <>
               <button
+                aria-label="Previous image"
                 onClick={e => { e.stopPropagation(); onImgChange(Math.max(0, imgIndex - 1)); }}
                 disabled={imgIndex === 0}
                 className="absolute left-0 top-0 w-1/3 h-full z-10 disabled:pointer-events-none"
               />
               <button
+                aria-label="Next image"
                 onClick={e => { e.stopPropagation(); onImgChange(Math.min(item.images.length - 1, imgIndex + 1)); }}
                 disabled={imgIndex === item.images.length - 1}
                 className="absolute right-0 top-0 w-1/3 h-full z-10 disabled:pointer-events-none"

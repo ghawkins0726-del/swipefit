@@ -1,8 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { X } from 'lucide-react';
+import { useDialogA11y } from '@/lib/hooks/useDialogA11y';
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
 
@@ -70,15 +71,17 @@ function CardForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
 }
 
 export default function SaveCardModal({ open, onClose, onSaved }: SaveCardModalProps) {
+  const stableOnClose = useCallback(() => onClose(), [onClose]);
+  const dialogRef = useDialogA11y(open, stableOnClose);
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-[#151515] border border-white/8 rounded-t-3xl p-6 pb-10">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Add payment card" className="relative bg-[#151515] border border-white/8 rounded-t-3xl p-6 pb-10">
         <div className="w-9 h-1 bg-white/15 rounded-full mx-auto mb-5" />
-        <button onClick={onClose} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/8 flex items-center justify-center">
-          <X size={14} className="text-white/50" />
+        <button aria-label="Close" onClick={onClose} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/8 flex items-center justify-center">
+          <X size={14} className="text-white/50" aria-hidden="true" />
         </button>
         <h2 className="text-white font-black text-lg mb-1">Add Payment Card</h2>
         <p className="text-white/40 text-xs mb-5">Required to send coin flip offers.</p>
