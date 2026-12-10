@@ -206,6 +206,11 @@ async function _runInitDb(): Promise<void> {
   await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_reason TEXT`;
   await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at BIGINT`;
   await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT`;
+  // Reservation limits + stale-order sweeper (S-R09)
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_session_id TEXT`;
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS resell_listing_id TEXT`;
+  await db`CREATE INDEX IF NOT EXISTS idx_orders_pending_buyer ON orders(buyer_id) WHERE status = 'pending_payment'`;
+  await db`CREATE INDEX IF NOT EXISTS idx_orders_pending_created ON orders(created_at) WHERE status = 'pending_payment'`;
 
   // ── Recommendation engine tables ──────────────────────────────────────────
   await db`
@@ -1159,20 +1164,29 @@ export async function getUnreadCount(userId: string): Promise<number> {
 }
 
 // ─── Orders ───────────────────────────────────────────────────────────────────
+/** Max simultaneous pending_payment orders (open reservations) per buyer (S-R09). */
+export const MAX_PENDING_ORDERS_PER_BUYER = 3;
+
+export async function countPendingOrders(buyerId: string): Promise<number> {
+  const rows = await sql()`SELECT COUNT(*)::int AS c FROM orders WHERE buyer_id = ${buyerId} AND status = 'pending_payment'`;
+  return Number(rows[0]?.c ?? 0);
+}
+
 export async function createOrder(order: Order): Promise<void> {
   const db = sql();
 
   // Mark the item sold and insert the order in a SINGLE data-modifying CTE so
   // the two steps are atomic. (The neon() HTTP driver runs each tagged query as
   // its own stateless request, so a BEGIN/COMMIT pair across separate calls is a
-  // no-op — a CTE is the only way to get atomicity in one round trip.)
-  // The INSERT selects FROM the CTE, so it only runs when the UPDATE actually
-  // claimed the item; if another buyer got here first the UPDATE returns 0 rows,
-  // nothing is inserted, and RETURNING yields no rows → ITEM_ALREADY_SOLD.
+  // no-op - a CTE is the only way to get atomicity in one round trip.)
+  // The UPDATE is conditional (NOT sold) and also refuses when the buyer already
+  // holds MAX_PENDING_ORDERS_PER_BUYER open reservations (S-R09). The INSERT
+  // selects FROM the CTE, so if either guard fails nothing is written.
   const inserted = await db`
     WITH claimed AS (
       UPDATE items SET sold = true
       WHERE id = ${order.itemId} AND NOT sold
+        AND (SELECT COUNT(*) FROM orders WHERE buyer_id = ${order.buyerId} AND status = 'pending_payment') < ${MAX_PENDING_ORDERS_PER_BUYER}
       RETURNING id
     )
     INSERT INTO orders (id, buyer_id, seller_id, item_id, amount, status, shipping_address, tracking_number, created_at, updated_at)
@@ -1181,6 +1195,10 @@ export async function createOrder(order: Order): Promise<void> {
     RETURNING id
   `;
   if (inserted.length === 0) {
+    // Zero rows: either the item was taken or the buyer is at the cap. Tell them apart.
+    if (await countPendingOrders(order.buyerId) >= MAX_PENDING_ORDERS_PER_BUYER) {
+      throw new Error('TOO_MANY_PENDING_ORDERS');
+    }
     throw new Error('ITEM_ALREADY_SOLD');
   }
 }
@@ -1199,14 +1217,18 @@ export async function createResellOrder(order: Order, resellListingId: string): 
     WITH claimed AS (
       UPDATE resell_listings SET status = 'sold', updated_at = ${Date.now()}
       WHERE id = ${resellListingId} AND status = 'active'
+        AND (SELECT COUNT(*) FROM orders WHERE buyer_id = ${order.buyerId} AND status = 'pending_payment') < ${MAX_PENDING_ORDERS_PER_BUYER}
       RETURNING id
     )
-    INSERT INTO orders (id, buyer_id, seller_id, item_id, amount, status, shipping_address, tracking_number, created_at, updated_at)
-    SELECT ${order.id}, ${order.buyerId}, ${order.sellerId}, ${order.itemId}, ${order.amount}, ${order.status}, ${order.shippingAddress ?? null}, ${order.trackingNumber ?? null}, ${order.createdAt}, ${order.updatedAt}
+    INSERT INTO orders (id, buyer_id, seller_id, item_id, amount, status, shipping_address, tracking_number, created_at, updated_at, resell_listing_id)
+    SELECT ${order.id}, ${order.buyerId}, ${order.sellerId}, ${order.itemId}, ${order.amount}, ${order.status}, ${order.shippingAddress ?? null}, ${order.trackingNumber ?? null}, ${order.createdAt}, ${order.updatedAt}, ${resellListingId}
     FROM claimed
     RETURNING id
   `;
   if (inserted.length === 0) {
+    if (await countPendingOrders(order.buyerId) >= MAX_PENDING_ORDERS_PER_BUYER) {
+      throw new Error('TOO_MANY_PENDING_ORDERS');
+    }
     throw new Error('RESELL_ALREADY_SOLD');
   }
 }
@@ -1246,6 +1268,49 @@ export async function cancelResellOrderAndReleaseListing(orderId: string, resell
     UPDATE resell_listings SET status = 'active', updated_at = ${Date.now()}
     WHERE id = ${resellListingId} AND EXISTS (SELECT 1 FROM cancelled)
   `;
+}
+
+/** Record the Stripe Checkout session on the order so it can be expired on cancel/sweep (S-R09). */
+export async function setOrderStripeSession(orderId: string, sessionId: string): Promise<void> {
+  await sql()`UPDATE orders SET stripe_session_id = ${sessionId} WHERE id = ${orderId}`;
+}
+
+/**
+ * Cancel a still-unpaid order of either kind and release what it reserved
+ * (items.sold for a normal order, the resell listing for a resell order).
+ * Conditional on pending_payment, so it is a no-op once payment has landed.
+ * Returns true when this call did the cancelling. Single CTE statement (no transactions on HTTP driver).
+ */
+export async function cancelPendingOrder(orderId: string): Promise<boolean> {
+  const now = Date.now();
+  const rows = await sql()`
+    WITH cancelled AS (
+      UPDATE orders SET status = 'cancelled', updated_at = ${now}
+      WHERE id = ${orderId} AND status = 'pending_payment'
+      RETURNING id, item_id, resell_listing_id
+    ),
+    rel_items AS (
+      UPDATE items SET sold = false
+      WHERE id IN (SELECT item_id FROM cancelled WHERE resell_listing_id IS NULL)
+      RETURNING id
+    ),
+    rel_listings AS (
+      UPDATE resell_listings SET status = 'active', updated_at = ${now}
+      WHERE id IN (SELECT resell_listing_id FROM cancelled WHERE resell_listing_id IS NOT NULL)
+      RETURNING id
+    )
+    SELECT id FROM cancelled
+  `;
+  return rows.length > 0;
+}
+
+/** pending_payment orders created before the cutoff (S-R09 sweeper). */
+export async function getStalePendingOrders(olderThanMs: number, limit = 100): Promise<{ id: string; stripeSessionId: string | null }[]> {
+  const rows = await sql()`
+    SELECT id, stripe_session_id FROM orders
+    WHERE status = 'pending_payment' AND created_at < ${Date.now() - olderThanMs}
+    ORDER BY created_at ASC LIMIT ${limit}`;
+  return rows.map(r => ({ id: r.id as string, stripeSessionId: (r.stripe_session_id as string | null) ?? null }));
 }
 
 export async function getOrdersByUser(userId: string, role: 'buyer' | 'seller'): Promise<(Order & { item: Item | null })[]> {
@@ -1618,6 +1683,8 @@ function rowToOrder(row: Record<string, unknown>): Order {
     refundReason: (row.refund_reason as string | null) ?? undefined,
     refundedAt: row.refunded_at != null ? Number(row.refunded_at) : undefined,
     stripePaymentIntentId: (row.stripe_payment_intent_id as string | null) ?? undefined,
+    stripeSessionId: (row.stripe_session_id as string | null) ?? undefined,
+    resellListingId: (row.resell_listing_id as string | null) ?? undefined,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };

@@ -46,7 +46,17 @@ function makeDailyLimiter(requests: number, prefix: string): Ratelimit | null {
     : null;
 }
 
+/** N requests per hour (sliding window), or null when Redis isn't configured. */
+function makeHourlyLimiter(requests: number, prefix: string): Ratelimit | null {
+  return redis
+    ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(requests, '1 h'), prefix })
+    : null;
+}
+
 // ── Per-route limiters ────────────────────────────────────────────────────────
+
+/** Checkout (item + resell): 5 per hour per user (S-R09) */
+export const checkoutLimiter = makeHourlyLimiter(5, 'rl:checkout');
 
 /** Messages: 30 per minute per user */
 export const messagesLimiter = makeLimiter(30, 'rl:messages');

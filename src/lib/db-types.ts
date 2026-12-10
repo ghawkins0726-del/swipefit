@@ -39,6 +39,10 @@ export interface Order {
   refundedAt?: number;
   /** Stripe PaymentIntent for the charge; recorded by the webhook, needed to refund. */
   stripePaymentIntentId?: string;
+  /** Checkout session for an unpaid order; lets cancel/sweeper expire it (S-R09). */
+  stripeSessionId?: string;
+  /** Set on resell orders so cancel/sweeper release the listing, not items.sold (S-R09). */
+  resellListingId?: string;
   createdAt: number;
   updatedAt: number;
 }
