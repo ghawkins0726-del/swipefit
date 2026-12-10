@@ -72,6 +72,7 @@ async function _runInitDb(): Promise<void> {
   await db`ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT`;
   await db`ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_account_id TEXT`;
   await db`ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_account_ready BOOLEAN DEFAULT FALSE`;
+  await db`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_private BOOLEAN DEFAULT FALSE`;
   await db`
     CREATE TABLE IF NOT EXISTS follows (
       follower_id TEXT NOT NULL,
@@ -865,7 +866,26 @@ export async function getUserById(userId: string): Promise<UserProfile | null> {
     totalLikes: r.total_likes as number,
     totalListings: r.total_listings as number,
     isPremium: false, // Don't leak premium status on public lookups
+    isPrivate: Boolean(r.is_private),
   };
+}
+
+/** Set a user's profile privacy. Listed items stay public regardless. */
+export async function togglePrivacy(userId: string, isPrivate: boolean): Promise<void> {
+  await initDb();
+  const db = sql();
+  await db`UPDATE users SET is_private = ${isPrivate} WHERE id = ${userId}`;
+}
+
+/**
+ * Can `viewerId` (null = signed out) see the full profile of `ownerId`?
+ * True for public profiles, the owner, and followers of private profiles.
+ */
+export async function canViewFullProfile(viewerId: string | null, ownerId: string, ownerIsPrivate: boolean): Promise<boolean> {
+  if (!ownerIsPrivate) return true;
+  if (!viewerId) return false;
+  if (viewerId === ownerId) return true;
+  return isFollowing(viewerId, ownerId);
 }
 
 /** Make followerId follow followingId. Idempotent — duplicate follows are silently ignored. */

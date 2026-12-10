@@ -37,6 +37,8 @@ export interface UserProfile {
   totalLikes: number;
   totalListings: number;
   isPremium: boolean;
+  /** Private profiles hide bio/collection/stats lists from non-followers. Listed items stay public. */
+  isPrivate?: boolean;
   premiumUntil?: number;
   stripeCustomerId?: string;
   /** Stripe Connect Express account id (acct_...). Set when the user starts seller onboarding. */

@@ -30,6 +30,7 @@ export function rowToUserProfile(r: Row): UserProfile {
     totalLikes: (r.total_likes as number) ?? 0,
     totalListings: (r.total_listings as number) ?? 0,
     isPremium,
+    isPrivate: Boolean(r.is_private),
     premiumUntil,
     stripeCustomerId: (r.stripe_customer_id as string | null) ?? undefined,
     stripeAccountId: (r.stripe_account_id as string | null) ?? undefined,
