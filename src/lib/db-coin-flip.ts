@@ -100,7 +100,8 @@ export async function getCoinFlipMonthCount(buyerId: string): Promise<number> {
   const rows = await db`
     SELECT COUNT(*) AS c FROM coin_flip_offers
     WHERE buyer_id = ${buyerId}
-      AND status NOT IN ('declined', 'expired', 'cancelled')
+      AND status NOT IN ('declined', 'expired', 'cancelled', 'payment_failed')
+      AND (status != 'pending' OR expires_at > ${Date.now()})
       AND created_at >= ${monthStart}
   `;
   return Number(rows[0]?.c ?? 0);

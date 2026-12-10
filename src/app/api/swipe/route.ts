@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { v4 as uuid } from 'uuid';
 import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import { recordSwipe } from '@/lib/db';
@@ -31,8 +31,8 @@ export const POST = withAuth(async (req, { userId }) => {
     timestamp: Date.now(),
   });
 
-  handleSwipeInteraction(userId, itemId, action as SwipeRecord['action'], timeViewingMs).catch(() => {
-    // Non-critical — taste update failure must not surface to the client
+  after(() => {
+    handleSwipeInteraction(userId, itemId, action as SwipeRecord['action'], timeViewingMs).catch(() => {});
   });
 
   return NextResponse.json({ ok: true });

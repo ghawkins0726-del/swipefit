@@ -12,7 +12,6 @@ import Link from 'next/link';
 export default function FeedPage() {
   const router = useRouter();
   const { user, isLoaded } = useUser();
-  const [seeded, setSeeded] = useState(false);
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -27,15 +26,6 @@ export default function FeedPage() {
       .catch(() => {});
   }, [isLoaded, user, router]);
 
-  useEffect(() => {
-    fetch('/api/seed').then(r => r.json()).then(d => {
-      if (d.count === 0) {
-        fetch('/api/seed', { method: 'POST' }).then(() => setSeeded(true));
-      } else {
-        setSeeded(true);
-      }
-    });
-  }, []);
 
   if (!isLoaded || !user) {
     return (
@@ -51,13 +41,7 @@ export default function FeedPage() {
 
       {/* ── SwipeFeed: fills entire screen, Navbar overlays it via z-index ── */}
       <div className="absolute inset-0">
-        {seeded ? (
-          <SwipeFeed userId={user.id} />
-        ) : (
-          <div className="flex items-center justify-center h-full">
-            <div className="w-8 h-8 border-[3px] border-[#E63946] border-t-transparent rounded-full animate-spin" />
-          </div>
-        )}
+        <SwipeFeed userId={user.id} />
       </div>
 
       {/* ── Floating header ── */}
