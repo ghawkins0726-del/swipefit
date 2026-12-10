@@ -1154,6 +1154,11 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
   return rows[0] ? rowToOrder(rows[0]) : null;
 }
 
+/**
+ * SERVER-INTERNAL ONLY (Stripe webhook). Writes any status unconditionally, so
+ * it must never be reachable from a client-supplied value. Client-driven
+ * transitions go through markOrderShipped / markOrderDelivered below. (S-R01)
+ */
 export async function updateOrderStatus(orderId: string, status: Order['status']): Promise<void> {
   const db = sql();
   await db`UPDATE orders SET status = ${status}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
@@ -1164,9 +1169,22 @@ export async function updateOrderShippingAddress(orderId: string, address: strin
   await db`UPDATE orders SET shipping_address = ${address}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
 }
 
-export async function updateOrderTracking(orderId: string, trackingNumber: string): Promise<void> {
-  const db = sql();
-  await db`UPDATE orders SET tracking_number = ${trackingNumber}, status = 'shipped', updated_at = ${Date.now()} WHERE id = ${orderId}`;
+/** Seller-only: processing|shipped -> shipped with a tracking number. Conditional in SQL. */
+export async function markOrderShipped(orderId: string, sellerId: string, tracking: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE orders SET tracking_number = ${tracking}, status = 'shipped', updated_at = ${Date.now()}
+    WHERE id = ${orderId} AND seller_id = ${sellerId} AND status IN ('processing', 'shipped')
+    RETURNING id`;
+  return rows.length > 0;
+}
+
+/** Buyer-only: shipped -> delivered. Conditional in SQL. */
+export async function markOrderDelivered(orderId: string, buyerId: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE orders SET status = 'delivered', updated_at = ${Date.now()}
+    WHERE id = ${orderId} AND buyer_id = ${buyerId} AND status = 'shipped'
+    RETURNING id`;
+  return rows.length > 0;
 }
 
 // ─── Messages ─────────────────────────────────────────────────────────────────

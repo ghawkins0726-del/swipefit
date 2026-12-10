@@ -115,12 +115,13 @@ function OrderDetailInner() {
   const submitTracking = async () => {
     if (!tracking.trim() || !order) return;
     setUpdating(true);
-    await fetch('/api/orders', {
+    const res = await fetch('/api/orders', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId: order.id, trackingNumber: tracking.trim() }),
     });
     setUpdating(false);
+    if (!res.ok) return; // server refused (bad tracking / wrong state); leave UI unchanged
     setUpdated(true);
     setOrder(o => o ? { ...o, trackingNumber: tracking.trim(), status: 'shipped' } : o);
     setTimeout(() => setUpdated(false), 2500);
@@ -128,11 +129,12 @@ function OrderDetailInner() {
 
   const updateStatus = async (status: Order['status']) => {
     if (!order) return;
-    await fetch('/api/orders', {
+    const res = await fetch('/api/orders', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId: order.id, status }),
     });
+    if (!res.ok) return;
     setOrder(o => o ? { ...o, status } : o);
   };
 
@@ -148,7 +150,6 @@ function OrderDetailInner() {
   const isBuyer = myId === order.buyerId;
   const otherUserId = isSeller ? order.buyerId : order.sellerId;
   const canShip = isSeller && order.status === 'processing';
-  const canDeliver = isSeller && order.status === 'shipped';
   const canConfirmDelivery = isBuyer && order.status === 'shipped';
   const canRate = isBuyer && order.status !== 'pending_payment' && order.status !== 'cancelled';
 
@@ -226,14 +227,6 @@ function OrderDetailInner() {
               </button>
             </div>
           </div>
-        )}
-
-        {/* Seller: mark delivered */}
-        {canDeliver && (
-          <button onClick={() => updateStatus('delivered')}
-            className="w-full bg-green-600 text-white font-bold py-3.5 rounded-2xl text-sm">
-            Mark as Delivered
-          </button>
         )}
 
         {/* Buyer: confirm delivery */}

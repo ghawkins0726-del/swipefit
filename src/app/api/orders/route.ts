@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { getOrdersByUser, getOrderById, updateOrderStatus, updateOrderTracking, getItemById } from '@/lib/db';
+import { getOrdersByUser, getOrderById, markOrderShipped, markOrderDelivered, getItemById } from '@/lib/db';
+import { apiError, parseJson } from '@/lib/api-helpers';
 
 // NOTE: order creation for purchases goes through /api/stripe/item-checkout,
 // /api/stripe/resell purchase, and the coin-flip flip route — all of which
@@ -33,35 +34,34 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!userId) return apiError.unauthorized();
 
-  const body = await req.json();
+  const body = await parseJson<{ orderId?: unknown; status?: unknown; trackingNumber?: unknown }>(req);
+  if (!body) return apiError.badRequest('Invalid JSON');
   const { orderId, status, trackingNumber } = body;
-  if (!orderId) return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
+  if (typeof orderId !== 'string' || !orderId) return apiError.badRequest('Missing orderId');
 
-  // Verify the user owns this order (buyer or seller) before allowing any update
   const order = await getOrderById(orderId);
-  if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-  if (order.buyerId !== userId && order.sellerId !== userId) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  if (!order) return apiError.notFound('Order not found');
+  if (order.buyerId !== userId && order.sellerId !== userId) return apiError.forbidden();
 
-  // Only the seller may add tracking or change shipping status
-  if ((trackingNumber || status === 'shipped') && order.sellerId !== userId) {
-    return NextResponse.json({ error: 'Only the seller can update shipping' }, { status: 403 });
+  // Clients may only perform two transitions, both enforced again in SQL:
+  //   seller: processing|shipped -> shipped (with tracking)
+  //   buyer:  shipped -> delivered
+  // Every other status change (processing, cancelled, ...) is server/webhook only. (S-R01)
+  if (typeof trackingNumber === 'string' && trackingNumber.trim()) {
+    if (order.sellerId !== userId) return apiError.forbidden('Only the seller can update shipping');
+    const t = trackingNumber.trim();
+    if (t.length > 64 || !/^[A-Za-z0-9 -]+$/.test(t)) return apiError.badRequest('Invalid tracking number');
+    return (await markOrderShipped(orderId, userId, t))
+      ? NextResponse.json({ ok: true })
+      : apiError.conflict('Order is not awaiting shipment');
   }
-
-  // Only the buyer may mark as delivered/received
-  if (status === 'delivered' && order.buyerId !== userId) {
-    return NextResponse.json({ error: 'Only the buyer can confirm delivery' }, { status: 403 });
+  if (status === 'delivered') {
+    if (order.buyerId !== userId) return apiError.forbidden('Only the buyer can confirm delivery');
+    return (await markOrderDelivered(orderId, userId))
+      ? NextResponse.json({ ok: true })
+      : apiError.conflict('Order has not shipped');
   }
-
-  if (trackingNumber) {
-    await updateOrderTracking(orderId, trackingNumber);
-  } else if (status) {
-    await updateOrderStatus(orderId, status);
-  } else {
-    return NextResponse.json({ error: 'Missing status or trackingNumber' }, { status: 400 });
-  }
-  return NextResponse.json({ ok: true });
+  return apiError.badRequest('Unsupported update');
 }
