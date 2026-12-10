@@ -1,23 +1,37 @@
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import { withAuth, apiError } from '@/lib/api-helpers';
+import { checkRateLimit, uploadLimiter } from '@/lib/ratelimit';
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+// Exact-match MIME -> extension we choose (no SVG).
+const ALLOWED = new Map<string, string>([
+  ['image/jpeg', 'jpg'],
+  ['image/png',  'png'],
+  ['image/webp', 'webp'],
+  ['image/gif',  'gif'],
+]);
 const MAX_BYTES = 10 * 1024 * 1024;
 
-export const POST = withAuth(async (request) => {
+export const POST = withAuth(async (request, { userId }) => {
+  const limited = await checkRateLimit(uploadLimiter, userId);
+  if (limited) return limited;
+
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
 
     if (!file) return apiError.badRequest('No file provided');
-    if (!ALLOWED_TYPES.includes(file.type)) return apiError.badRequest('Invalid file type');
+    const ext = ALLOWED.get(file.type.toLowerCase());
+    if (!ext) return apiError.badRequest('Invalid file type');
     if (file.size > MAX_BYTES) return apiError.badRequest('File too large (max 10 MB)');
 
     const folder = (formData.get('folder') as string | null) === 'chat' ? 'chat' : 'items';
-    // Sanitize filename — strip path traversal chars, limit length
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
-    const blob = await put(`${folder}/${Date.now()}-${safeName}`, file, { access: 'public' });
+    // Server-chosen path + explicit contentType so the stored extension always matches (S-R07 / S-20).
+    const blob = await put(`${folder}/${userId}/${randomUUID()}.${ext}`, file, {
+      access: 'public',
+      contentType: file.type.toLowerCase(),
+    });
 
     return NextResponse.json({ url: blob.url });
   } catch (error) {

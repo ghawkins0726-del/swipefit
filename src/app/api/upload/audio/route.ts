@@ -1,43 +1,45 @@
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { randomUUID } from 'crypto';
+import { withAuth, apiError } from '@/lib/api-helpers';
+import { checkRateLimit, uploadLimiter } from '@/lib/ratelimit';
 
-const ALLOWED_TYPES = [
-  'audio/webm',
-  'audio/webm;codecs=opus',
-  'audio/mp4',
-  'audio/ogg',
-  'audio/mpeg',
-  'audio/wav',
-  'audio/x-wav',
-];
+// Exact-match allow-list: MIME (without parameters) -> extension we choose.
+// audio/mp4 is what Safari/iOS records; keep it.
+const ALLOWED = new Map<string, string>([
+  ['audio/webm', 'webm'],
+  ['audio/mp4',  'm4a'],
+  ['audio/ogg',  'ogg'],
+  ['audio/mpeg', 'mp3'],
+  ['audio/wav',  'wav'],
+  ['audio/x-wav', 'wav'],
+]);
+const MAX_BYTES = 5 * 1024 * 1024;
 
-export async function POST(request: Request): Promise<NextResponse> {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export const POST = withAuth(async (request, { userId }) => {
+  const limited = await checkRateLimit(uploadLimiter, userId);
+  if (limited) return limited;
 
   try {
     const formData = await request.formData();
-    const file = formData.get('file') as File | null;
+    const file = formData.get('file');
+    if (!(file instanceof File)) return apiError.badRequest('No file provided');
 
-    if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 });
+    // `audio/webm;codecs=opus` -> `audio/webm`. Exact match only: an empty or partial type must fail.
+    const baseType = file.type.split(';')[0].trim().toLowerCase();
+    const ext = ALLOWED.get(baseType);
+    if (!ext) return apiError.badRequest('Invalid audio type');
+    if (file.size > MAX_BYTES) return apiError.badRequest('File too large (max 5 MB)');
 
-    // Normalize: `audio/webm;codecs=opus` → `audio/webm` for the check
-    const baseType = file.type.split(';')[0].trim();
-    if (!ALLOWED_TYPES.some(t => t.startsWith(baseType))) {
-      return NextResponse.json({ error: 'Invalid audio type' }, { status: 400 });
-    }
-
-    if (file.size > 20 * 1024 * 1024) {
-      return NextResponse.json({ error: 'File too large (max 20 MB)' }, { status: 400 });
-    }
-
-    const blob = await put(`chat/audio/${userId}-${Date.now()}-${file.name}`, file, {
+    // Server-chosen path and explicit contentType: the client filename never reaches the blob store (S-R07).
+    const blob = await put(`chat/audio/${userId}/${randomUUID()}.${ext}`, file, {
       access: 'public',
+      contentType: baseType,
     });
 
     return NextResponse.json({ url: blob.url });
   } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+    console.error('Audio upload error:', error);
+    return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
   }
-}
+});
