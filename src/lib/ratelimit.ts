@@ -26,7 +26,8 @@ function makeRedis(): Redis | null {
 
 const redis = makeRedis();
 
-if (!redis && (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production')) {
+const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
+if (!redis && !isBuildPhase && (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production')) {
   // Loud on purpose: without Upstash every limiter below is null and nothing is rate limited.
   console.error('[ratelimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN missing - rate limiting is DISABLED');
 }
