@@ -206,18 +206,22 @@ export default function SwipeFeed({ userId }: Props) {
   const exitX      = reducedMotion ? 0 : (lastAction === 'like' || lastAction === 'superlike' ? 600 : -600);
   const exitRotate = reducedMotion ? 0 : (lastAction === 'like' || lastAction === 'superlike' ? 22 : -22);
 
+  const handlersRef = useRef({ handleSwipe, handleUndo });
+  handlersRef.current = { handleSwipe, handleUndo };
+
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); handleSwipe('dislike'); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); handleSwipe('like'); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); handleSwipe('superlike'); }
-      else if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); handleUndo(); }
+      const { handleSwipe: swipe, handleUndo: undo } = handlersRef.current;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); swipe('dislike'); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); swipe('like'); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); swipe('superlike'); }
+      else if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); undo(); }
     };
     el.addEventListener('keydown', handler);
     return () => el.removeEventListener('keydown', handler);
-  });
+  }, []);
 
   if (loading && stack.length === 0) {
     return (
