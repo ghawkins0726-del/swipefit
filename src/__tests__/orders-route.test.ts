@@ -12,9 +12,11 @@ const { authMock, db } = vi.hoisted(() => ({
     getItemById: vi.fn(),
   },
 }));
-vi.mock('@clerk/nextjs/server', () => ({ auth: () => authMock() }));
+vi.mock('@clerk/nextjs/server', () => ({ auth: () => authMock(), currentUser: vi.fn() }));
+vi.mock('@/lib/ratelimit', () => ({ checkRateLimit: vi.fn(), defaultLimiter: {} }));
+vi.mock('@/lib/admin-auth', () => ({ isAdminRequest: vi.fn(), isCronRequest: vi.fn() }));
 
-vi.mock('@/lib/db', () => db);
+vi.mock('@/lib/db', () => ({ ...db, ensureUser: vi.fn() }));
 
 import { PATCH, GET } from '@/app/api/orders/route';
 import { NextRequest } from 'next/server';

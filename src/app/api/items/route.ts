@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse, after } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
 import { getItems, getSellerItems, createItem } from '@/lib/db';
 import { classifyAndSave } from '@/lib/classification';
 import { Item } from '@/lib/types';
-import { checkRateLimit, listingLimiter } from '@/lib/ratelimit';
+import { listingLimiter } from '@/lib/ratelimit';
 import { clampInt, parseMoney, isOneOf, str, optStr, strList, imageList, priceRangeFor, CONDITIONS, CATEGORIES } from '@/lib/validate';
+import { withAuth } from '@/lib/api-helpers';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const sellerId = searchParams.get('sellerId');
   if (sellerId) {
-    // Public lookup: all items for a given seller
     const items = await getSellerItems(sellerId);
     return NextResponse.json(items);
   }
@@ -21,17 +20,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(items);
 }
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const limited = await checkRateLimit(listingLimiter, userId);
-  if (limited) return limited;
-
-  const clerkUser = await currentUser();
-  const displayName = clerkUser?.username
-    || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'Wove User';
+export const POST = withAuth(async (req, { userId, getDisplayName }) => {
+  const displayName = await getDisplayName('Wove User');
 
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
@@ -49,7 +39,6 @@ export async function POST(req: NextRequest) {
   const subcategory = optStr(body.subcategory, 60);
   const styles = body.styles === undefined ? [] : strList(body.styles, 20, 40);
   const colors = body.colors === undefined ? [] : strList(body.colors, 20, 40);
-  // The sell form sends '' when no condition was picked; treat that as the default.
   const condition = body.condition === undefined || body.condition === '' ? 'good' : body.condition;
   if (description == null || brand == null || size == null || subcategory == null || !styles || !colors || !isOneOf(condition, CONDITIONS)) {
     return NextResponse.json({ error: 'Invalid field value' }, { status: 400 });
@@ -88,4 +77,4 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json(item, { status: 201 });
-}
+}, { limiter: listingLimiter });

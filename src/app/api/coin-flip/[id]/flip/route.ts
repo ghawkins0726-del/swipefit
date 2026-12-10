@@ -1,7 +1,6 @@
 import { coinFlipGate } from '@/lib/feature-flags';
 import { randomInt } from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 import { v4 as uuid } from 'uuid';
 import { getItemById, getOrCreateUser, createOrder, cancelOrderAndReleaseItem, sendMessage, createNotification, updateOrderStatus, setOrderPaymentIntent } from '@/lib/db';
 import {
@@ -13,20 +12,13 @@ import {
 } from '@/lib/db-coin-flip';
 import { getStripe } from '@/lib/stripe';
 import { Order } from '@/lib/db-types';
+import { withAuthParams } from '@/lib/api-helpers';
 
 const PLATFORM_FEE_PCT = 0.10;
 
-async function postHandler(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { userId: buyerId } = await auth();
-  if (!buyerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const clerkUser = await currentUser();
-  const buyerName = clerkUser?.username
-    || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'Buyer';
+const postHandler = withAuthParams<{ id: string }, unknown>(
+  async (_req, { params }, { userId: buyerId, getDisplayName }) => {
+  const buyerName = await getDisplayName('Buyer');
 
   const { id } = await params;
   const offer = await getCoinFlipOfferById(id);
@@ -204,6 +196,8 @@ async function postHandler(
   ]);
 
   return NextResponse.json({ flipResult, chargeAmount, orderId });
-}
+  },
+  { limiter: null },
+);
 
 export const POST = coinFlipGate(postHandler);

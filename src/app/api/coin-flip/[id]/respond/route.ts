@@ -1,21 +1,13 @@
 import { coinFlipGate } from '@/lib/feature-flags';
-import { NextRequest, NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 import { v4 as uuid } from 'uuid';
 import { getItemById, sendMessage, createNotification } from '@/lib/db';
 import { getCoinFlipOfferById, updateCoinFlipOfferStatus, updateCoinFlipOfferStatusConditional } from '@/lib/db-coin-flip';
+import { withAuthParams } from '@/lib/api-helpers';
 
-async function postHandler(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const clerkUser = await currentUser();
-  const sellerName = clerkUser?.username
-    || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'Seller';
+const postHandler = withAuthParams<{ id: string }, unknown>(
+  async (req, { params }, { userId, getDisplayName }) => {
+  const sellerName = await getDisplayName('Seller');
 
   const { id } = await params;
   const offer = await getCoinFlipOfferById(id);
@@ -131,6 +123,8 @@ async function postHandler(
   }
 
   return NextResponse.json({ ok: true });
-}
+  },
+  { limiter: null },
+);
 
 export const POST = coinFlipGate(postHandler);

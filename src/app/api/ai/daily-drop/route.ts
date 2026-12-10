@@ -1,21 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { getUserSwipes, getItems, getLikedItems, getDailyDrop, saveDailyDrop, getItemsByIds } from '@/lib/db';
 import { computeStyleDna } from '@/lib/styleDna';
 import { AI_MODELS } from '@/lib/ai-models';
 import { checkRateLimit, dropDailyLimiter } from '@/lib/ratelimit';
+import { withAuth } from '@/lib/api-helpers';
 
-/** Max Claude generations per user per UTC day (first generation + refreshes). */
 const MAX_DROP_GENERATIONS_PER_DAY = 3;
 
 type DropPayload = { drop: unknown[]; archetype: string };
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-export async function GET(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export const GET = withAuth(async (req, { userId }) => {
 
   // Serve today's cached drop unless the caller explicitly asks to regenerate (?refresh=1).
   // Regeneration is capped per day in the DB (works without Redis) and by dropDailyLimiter.
@@ -99,4 +96,4 @@ Respond ONLY with valid JSON array, no markdown:
   // cached drop is treated as unusable above and regenerated until the cap is hit.
   await saveDailyDrop(userId, payload).catch(err => console.error('Daily drop cache write failed:', err));
   return NextResponse.json({ ...payload, date: new Date().toDateString() });
-}
+}, { limiter: null });

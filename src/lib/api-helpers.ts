@@ -10,6 +10,7 @@ import { auth, currentUser } from '@clerk/nextjs/server';
 import type { Ratelimit } from '@upstash/ratelimit';
 import { ensureUser } from '@/lib/db';
 import { checkRateLimit, defaultLimiter } from '@/lib/ratelimit';
+import { isAdminRequest, isCronRequest } from '@/lib/admin-auth';
 
 export type AuthedContext = {
   userId: string;
@@ -17,6 +18,8 @@ export type AuthedContext = {
   getDisplayName: (fallback?: string) => Promise<string>;
   /** Clerk profile image URL for the signed-in user (one memoised Clerk call per request), or null. */
   getImageUrl: () => Promise<string | null>;
+  /** Primary email address from Clerk, or null. */
+  getEmail: () => Promise<string | null>;
 };
 
 export type AuthOptions = {
@@ -133,6 +136,7 @@ function makeClerkResolvers() {
       return user?.username || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || fallback;
     },
     getImageUrl: async () => (await clerkUser())?.imageUrl ?? null,
+    getEmail: async () => (await clerkUser())?.emailAddresses?.[0]?.emailAddress ?? null,
   };
 }
 
@@ -147,6 +151,24 @@ export async function parseJson<T = unknown>(req: NextRequest): Promise<T | null
   } catch {
     return null;
   }
+}
+
+export function withAdmin<T>(
+  handler: (req: NextRequest) => Promise<NextResponse<T> | NextResponse>,
+) {
+  return async (req: NextRequest) => {
+    if (!isAdminRequest(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return handler(req);
+  };
+}
+
+export function withCron<T>(
+  handler: (req: NextRequest) => Promise<NextResponse<T> | NextResponse>,
+) {
+  return async (req: NextRequest) => {
+    if (!isCronRequest(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return handler(req);
+  };
 }
 
 /** Standard error responses for consistency across new code. */

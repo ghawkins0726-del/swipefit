@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { checkRateLimit, aiLimiter, aiDailyLimiter } from '@/lib/ratelimit';
 import { AI_MODELS } from '@/lib/ai-models';
 import { getLikedItems } from '@/lib/db';
+import { withAuth } from '@/lib/api-helpers';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -12,13 +12,7 @@ interface HistoryMessage {
   content: string;
 }
 
-export async function POST(req: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const limited = await checkRateLimit(aiLimiter, userId);
-  if (limited) return limited;
-  // Hard daily cap on stylist turns (S-R04): 60/day per user
+export const POST = withAuth(async (req, { userId }) => {
   const limitedDaily = await checkRateLimit(aiDailyLimiter, userId);
   if (limitedDaily) return limitedDaily;
 
@@ -28,7 +22,6 @@ export async function POST(req: NextRequest) {
     history?: HistoryMessage[];
   };
 
-  // Guard against runaway API cost — cap inputs before hitting Claude
   if (!message || typeof message !== 'string') {
     return NextResponse.json({ error: 'Missing message' }, { status: 400 });
   }
@@ -38,7 +31,6 @@ export async function POST(req: NextRequest) {
   if (!Array.isArray(history)) {
     return NextResponse.json({ error: 'Invalid history' }, { status: 400 });
   }
-  // Only keep the last 20 turns to cap context size and cost
   const safeHistory = history.slice(-20).map(h => ({
     role: h.role,
     content: typeof h.content === 'string' ? h.content.slice(0, 2000) : '',
@@ -95,7 +87,6 @@ DO NOT call the tool when they're:
 
 ═══ CONTEXT ═══${genreContext}${wardrobeContext}`;
 
-  // Build messages for Claude — strict alternating roles, skip empties
   const claudeMessages: Anthropic.MessageParam[] = safeHistory
     .filter(h => h.content && h.content.trim().length > 0)
     .map(h => ({
@@ -153,7 +144,6 @@ DO NOT call the tool when they're:
     }
     replyText = replyText.trim();
 
-    // Resolve outfit IDs → full item data
     const likedMap = new Map(liked.map(i => [i.id, i]));
     const outfit = outfitPicks
       ? outfitPicks
@@ -171,7 +161,6 @@ DO NOT call the tool when they're:
           })
       : [];
 
-    // Fallback text if Claude ONLY called the tool with no narration
     if (!replyText && outfit.length > 0) {
       replyText = "Here's what I'd put together:";
     }
@@ -190,4 +179,4 @@ DO NOT call the tool when they're:
       outfit: [],
     }, { status: 200 });
   }
-}
+}, { limiter: aiLimiter });

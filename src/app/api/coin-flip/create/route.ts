@@ -1,6 +1,5 @@
 import { coinFlipGate } from '@/lib/feature-flags';
-import { NextRequest, NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 import { v4 as uuid } from 'uuid';
 import { getItemById, getOrCreateUser, sendMessage, createNotification } from '@/lib/db';
 import {
@@ -8,14 +7,12 @@ import {
   getCoinFlipMonthCount,
 } from '@/lib/db-coin-flip';
 import { getStripe } from '@/lib/stripe';
+import { withAuth } from '@/lib/api-helpers';
 
 const MONTHLY_LIMIT = 3;
 const EXPIRE_MS = 72 * 60 * 60 * 1000;
 
-async function postHandler(req: NextRequest) {
-  const { userId: buyerId } = await auth();
-  if (!buyerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
+const postHandler = withAuth(async (req, { userId: buyerId, getDisplayName }) => {
   const buyer = await getOrCreateUser(buyerId);
   if (buyer.accountStatus === 'suspended_pending_review') {
     return NextResponse.json({ error: 'Your account is suspended pending review.' }, { status: 403 });
@@ -50,10 +47,7 @@ async function postHandler(req: NextRequest) {
     return NextResponse.json({ error: 'Monthly coin flip limit reached (3/month)', code: 'limit_reached' }, { status: 429 });
   }
 
-  const clerkUser = await currentUser();
-  const buyerName = clerkUser?.username
-    || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
-    || 'Wove User';
+  const buyerName = await getDisplayName('Wove User');
 
   const now = Date.now();
   const offerId = uuid();
@@ -102,6 +96,6 @@ async function postHandler(req: NextRequest) {
   });
 
   return NextResponse.json({ coinFlipId: offerId });
-}
+}, { limiter: null });
 
 export const POST = coinFlipGate(postHandler);
