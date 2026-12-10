@@ -7,6 +7,8 @@ import { TrendingUp, Eye, Heart, ShoppingBag, DollarSign, ArrowLeft, ChevronRigh
 import { Item } from '@/lib/types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage } from '@/lib/client/api';
 
 interface Analytics {
   items: Item[];
@@ -32,26 +34,32 @@ export default function DashboardPage() {
   const [offers, setOffers] = useState<OfferWithItem[]>([]);
   const [tab, setTab] = useState<'overview' | 'listings' | 'offers'>('overview');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     if (!isLoaded || !user) return;
+    setLoading(true);
+    setLoadError(false);
     Promise.all([
-      fetch(`/api/analytics?sellerId=${user.id}`).then(r => r.json()),
-      fetch('/api/offers?role=seller').then(r => r.json()),
+      fetchJson<Analytics>(`/api/analytics?sellerId=${user.id}`),
+      fetchJson<OfferWithItem[]>('/api/offers?role=seller'),
     ]).then(([a, o]) => {
       setAnalytics(a);
-      setOffers(o);
-      setLoading(false);
-    });
-  }, [isLoaded, user]);
+      setOffers(Array.isArray(o) ? o : []);
+    }).catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
+  }, [isLoaded, user, reloadKey]);
 
   const handleOfferAction = async (offerId: string, status: 'accepted' | 'declined') => {
-    await fetch('/api/offers', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ offerId, status }),
-    });
-    setOffers(prev => prev.map(o => o.id === offerId ? { ...o, status } : o));
+    setActionError('');
+    try {
+      await sendJson('/api/offers', 'PATCH', { offerId, status });
+      setOffers(prev => prev.map(o => o.id === offerId ? { ...o, status } : o));
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't update that offer."));
+    }
   };
 
   if (loading || !isLoaded) {
@@ -62,9 +70,17 @@ export default function DashboardPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="flex flex-col min-h-screen bg-black">
+        <ErrorState message="Couldn't load your dashboard." onRetry={() => setReloadKey(k => k + 1)} />
+      </div>
+    );
+  }
+
   const stats = [
-    { icon: <Eye size={18} className="text-blue-500" />, label: 'Total Views', value: analytics?.totalViews.toLocaleString() ?? '0', bg: 'bg-blue-500/10' },
-    { icon: <Heart size={18} className="text-[#E63946]" />, label: 'Total Likes', value: analytics?.totalLikes.toLocaleString() ?? '0', bg: 'bg-[#E63946]/10' },
+    { icon: <Eye size={18} className="text-blue-500" />, label: 'Total Views', value: analytics?.totalViews?.toLocaleString() ?? '0', bg: 'bg-blue-500/10' },
+    { icon: <Heart size={18} className="text-[#E63946]" />, label: 'Total Likes', value: analytics?.totalLikes?.toLocaleString() ?? '0', bg: 'bg-[#E63946]/10' },
     { icon: <ShoppingBag size={18} className="text-emerald-500" />, label: 'Items Sold', value: analytics?.totalSold ?? 0, bg: 'bg-emerald-500/15' },
     { icon: <TrendingUp size={18} className="text-[#E63946]" />, label: 'Conversion', value: `${analytics?.conversionRate}%`, bg: 'bg-[#E63946]/10' },
   ];
@@ -212,6 +228,7 @@ export default function DashboardPage() {
         {/* Offers tab */}
         {tab === 'offers' && (
           <div className="space-y-3">
+            {actionError && <p role="alert" className="text-[#FF6B6B] text-sm font-semibold">{actionError}</p>}
             {offers.length === 0 ? (
               <div className="text-center py-16">
                 <DollarSign size={36} className="text-white/40 mx-auto mb-3" />
@@ -245,7 +262,7 @@ export default function DashboardPage() {
                 {offer.status === 'pending' && (
                   <div className="flex gap-2 mt-3">
                     <button onClick={() => handleOfferAction(offer.id, 'declined')}
-                      className="flex-1 py-2 border border-red-200 text-red-500 rounded-xl text-sm font-semibold hover:bg-[#E63946]/10 transition-colors">
+                      className="flex-1 py-2 border border-red-500/40 text-red-400 rounded-xl text-sm font-semibold hover:bg-[#E63946]/10 transition-colors">
                       Decline
                     </button>
                     <button onClick={() => handleOfferAction(offer.id, 'accepted')}

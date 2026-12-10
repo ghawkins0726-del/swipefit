@@ -8,6 +8,8 @@ import FollowButton from '@/components/FollowButton';
 import { Search, SlidersHorizontal, X, Heart, Users, ShoppingBag } from 'lucide-react';
 import { Item, UserProfile } from '@/lib/types';
 import Link from 'next/link';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage } from '@/lib/client/api';
 
 const CATEGORIES = ['', 'tops', 'bottoms', 'shoes', 'outerwear', 'dresses', 'accessories'];
 const SORTS = [
@@ -40,6 +42,7 @@ function SearchInner() {
   // People
   const [people, setPeople] = useState<(UserProfile & { viewerFollows?: boolean })[]>([]);
   const [peopleLoading, setPeopleLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   const doItemSearch = useCallback(async (q: string, f: typeof filters) => {
     setItemsLoading(true);
@@ -50,17 +53,31 @@ function SearchInner() {
     if (f.minPrice) p.set('minPrice', f.minPrice);
     if (f.maxPrice) p.set('maxPrice', f.maxPrice);
     if (f.sort) p.set('sort', f.sort);
-    const res = await fetch(`/api/search?${p}`);
-    setItems(await res.json());
-    setItemsLoading(false);
+    setSearchError('');
+    try {
+      const d = await fetchJson<Item[]>(`/api/search?${p}`);
+      setItems(Array.isArray(d) ? d : []);
+    } catch (err) {
+      setItems([]);
+      setSearchError(errorMessage(err, "Search failed. Try again."));
+    } finally {
+      setItemsLoading(false);
+    }
   }, []);
 
   const doPeopleSearch = useCallback(async (q: string) => {
     if (!q.trim()) { setPeople([]); return; }
     setPeopleLoading(true);
-    const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`);
-    setPeople(await res.json());
-    setPeopleLoading(false);
+    setSearchError('');
+    try {
+      const d = await fetchJson<(UserProfile & { viewerFollows?: boolean })[]>(`/api/users/search?q=${encodeURIComponent(q)}`);
+      setPeople(Array.isArray(d) ? d : []);
+    } catch (err) {
+      setPeople([]);
+      setSearchError(errorMessage(err, "Search failed. Try again."));
+    } finally {
+      setPeopleLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -188,6 +205,8 @@ function SearchInner() {
               <div className="flex items-center justify-center py-16">
                 <div className="w-8 h-8 border-[3px] border-[#E63946] border-t-transparent rounded-full animate-spin" />
               </div>
+            ) : searchError ? (
+              <ErrorState message={searchError} />
             ) : items.length === 0 ? (
               <div className="text-center py-16">
                 <Search size={36} className="text-[#3a3a3a] mx-auto mb-3" />
@@ -200,7 +219,7 @@ function SearchInner() {
                 <div className="grid grid-cols-2 gap-3">
                   {items.map(item => (
                     <Link key={item.id} href={`/item/${item.id}`} className="bg-[#161616] rounded-2xl overflow-hidden shadow-sm">
-                      <div className="relative aspect-square bg-zinc-100">
+                      <div className="relative aspect-square bg-white/5">
                         <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
                         <div className="absolute bottom-2 left-2 bg-black/70 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                           ${item.price}
@@ -213,7 +232,7 @@ function SearchInner() {
                           <Heart size={10} className="text-[#E63946] fill-[#E63946]/40" />
                           <span className="text-xs text-[#AAAAAA]">{item.likes}</span>
                           {item.condition === 'new' && (
-                            <span className="ml-auto text-xs bg-emerald-100 text-emerald-600 px-1.5 py-0.5 rounded-full">New</span>
+                            <span className="ml-auto text-xs bg-emerald-500/15 text-emerald-400 px-1.5 py-0.5 rounded-full">New</span>
                           )}
                         </div>
                       </div>
@@ -231,6 +250,8 @@ function SearchInner() {
               <div className="flex items-center justify-center py-16">
                 <div className="w-8 h-8 border-[3px] border-[#E63946] border-t-transparent rounded-full animate-spin" />
               </div>
+            ) : searchError ? (
+              <ErrorState message={searchError} />
             ) : people.length === 0 && query.trim() ? (
               <div className="text-center py-16">
                 <Users size={36} className="text-[#3a3a3a] mx-auto mb-3" />

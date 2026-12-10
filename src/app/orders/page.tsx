@@ -8,6 +8,8 @@ import { useUser } from '@clerk/nextjs';
 import OrderCard from '@/components/OrderCard';
 import { Order } from '@/lib/db-types';
 import { Item } from '@/lib/types';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage } from '@/lib/client/api';
 
 type OrderWithItem = Order & { item: Item | null };
 
@@ -17,19 +19,22 @@ export default function OrdersPage() {
   const [buyingOrders, setBuyingOrders] = useState<OrderWithItem[]>([]);
   const [sellingOrders, setSellingOrders] = useState<OrderWithItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!isLoaded || !clerkUser) return;
     setLoading(true);
+    setError(false);
     Promise.all([
-      fetch('/api/orders?role=buyer').then(r => r.json()),
-      fetch('/api/orders?role=seller').then(r => r.json()),
+      fetchJson<OrderWithItem[]>('/api/orders?role=buyer'),
+      fetchJson<OrderWithItem[]>('/api/orders?role=seller'),
     ]).then(([buying, selling]) => {
       setBuyingOrders(Array.isArray(buying) ? buying : []);
       setSellingOrders(Array.isArray(selling) ? selling : []);
-      setLoading(false);
-    });
-  }, [isLoaded, clerkUser]);
+    }).catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }, [isLoaded, clerkUser, reloadKey]);
 
   const orders = tab === 'buying' ? buyingOrders : sellingOrders;
 
@@ -73,6 +78,8 @@ export default function OrdersPage() {
           <div className="flex items-center justify-center py-16">
             <div className="w-8 h-8 border-[3px] border-[#E63946] border-t-transparent rounded-full animate-spin" />
           </div>
+        ) : error ? (
+          <ErrorState message="Couldn't load your orders." onRetry={() => setReloadKey(k => k + 1)} />
         ) : orders.length === 0 ? (
           <div className="text-center py-16">
             {tab === 'buying' ? (

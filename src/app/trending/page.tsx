@@ -5,6 +5,8 @@ import Navbar from '@/components/Navbar';
 import { TrendingUp, Flame, Heart, Eye } from 'lucide-react';
 import { Item } from '@/lib/types';
 import Link from 'next/link';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage } from '@/lib/client/api';
 
 const CATEGORIES = ['All', 'tops', 'bottoms', 'shoes', 'outerwear', 'accessories', 'dresses'];
 
@@ -13,12 +15,17 @@ export default function TrendingPage() {
   const [filtered, setFiltered] = useState<Item[]>([]);
   const [cat, setCat] = useState('All');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetch('/api/trending?limit=40')
-      .then(r => r.json())
-      .then(d => { setItems(d); setFiltered(d); setLoading(false); });
-  }, []);
+    setLoading(true);
+    setError(false);
+    fetchJson<Item[]>('/api/trending?limit=40')
+      .then(d => { const list = Array.isArray(d) ? d : []; setItems(list); setFiltered(list); })
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }, [reloadKey]);
 
   useEffect(() => {
     if (cat === 'All') setFiltered(items);
@@ -60,6 +67,10 @@ export default function TrendingPage() {
           <div className="flex items-center justify-center py-20">
             <div className="w-8 h-8 border-4 border-orange-400 border-t-transparent rounded-full animate-spin" />
           </div>
+        ) : error ? (
+          <ErrorState message="Couldn't load trending items." onRetry={() => setReloadKey(k => k + 1)} />
+        ) : filtered.length === 0 ? (
+          <p className="text-center text-sm text-[#AAAAAA] py-20">Nothing trending in this category yet.</p>
         ) : (
           <>
             {/* Top 3 podium */}
