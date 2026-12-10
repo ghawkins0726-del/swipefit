@@ -1,5 +1,6 @@
 'use client';
 
+import { sendJson, errorMessage } from '@/lib/client/api';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
@@ -43,22 +44,29 @@ function ActivityDrawer({
   const [counterOfferId, setCounterOfferId] = useState<string | null>(null);
   const [counterInput, setCounterInput] = useState('');
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   async function respondToOffer(offerId: string, status: 'accepted' | 'declined' | 'countered', counterAmount?: number) {
     setActingOn(offerId);
+    setActionError('');
     try {
-      await fetch('/api/offers', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ offerId, status, counterAmount }) });
+      await sendJson('/api/offers', 'PATCH', { offerId, status, counterAmount });
       onOfferActioned();
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't update that offer."));
     } finally { setActingOn(null); setCounterOfferId(null); setCounterInput(''); }
   }
 
   async function startCheckout(offer: OfferWithItem, amount: number) {
     if (!offer.item) return;
     setCheckoutLoading(offer.id);
+    setActionError('');
     try {
-      const res = await fetch('/api/stripe/item-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: offer.itemId, amount }) });
-      const data = await res.json();
+      const data = await sendJson<{ url?: string }>('/api/stripe/item-checkout', 'POST', { itemId: offer.itemId, amount });
       if (data.url) window.location.href = data.url;
+      else setActionError("Couldn't start checkout. Try again.");
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't start checkout."));
     } finally { setCheckoutLoading(null); }
   }
 
@@ -76,6 +84,7 @@ function ActivityDrawer({
         </div>
 
         <div className="px-4 pt-3 pb-6 space-y-3 min-h-[120px]" style={{ background: '#111111' }}>
+          {actionError && <p role="alert" className="text-xs font-semibold text-[#FF6B6B]">{actionError}</p>}
           {!hasAnything && (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <Bell size={28} className="mb-2" style={{ color: 'rgba(255,255,255,0.52)' }} />

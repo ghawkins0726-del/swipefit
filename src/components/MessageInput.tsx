@@ -28,6 +28,7 @@ function fmt(s: number) {
 export default function MessageInput({ itemId, receiverId, senderName, onSent, replyTo, onClearReply }: Props) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
 
   // Media sheet
   const [showMediaSheet, setShowMediaSheet] = useState(false);
@@ -60,25 +61,40 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
   }, [imagePreview]);
 
   // ── Core send ─────────────────────────────────────────────────────────────────
-  const sendText = useCallback(async (msg: string) => {
+  // Returns true only when the server accepted the message (U-02 / 8.6).
+  const sendText = useCallback(async (msg: string): Promise<boolean> => {
     const trimmed = msg.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     setSending(true);
-    await fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        receiverId, itemId, text: trimmed, senderName,
-        replyToId: replyTo?.id ?? null,
-        replyToText: replyTo?.text ?? null,
-        replyToSender: replyTo?.senderName ?? null,
-      }),
-    });
-    setSending(false);
-    onSent();
+    setSendError('');
+    try {
+      const res = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          receiverId, itemId, text: trimmed, senderName,
+          replyToId: replyTo?.id ?? null,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`);
+      }
+      onSent();
+      return true;
+    } catch (err) {
+      setSendError(err instanceof TypeError ? 'Network error. Message not sent.' : `Message not sent. ${err instanceof Error ? err.message : ''}`.trim());
+      return false;
+    } finally {
+      setSending(false);
+    }
   }, [receiverId, itemId, senderName, onSent, replyTo]);
 
-  const handleSend = () => { sendText(text); setText(''); };
+  // Keep the draft until the send succeeds so a failed message is never lost.
+  const handleSend = async () => {
+    const draft = text;
+    if (await sendText(draft)) setText('');
+  };
 
   // ── Photo ─────────────────────────────────────────────────────────────────────
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -103,7 +119,7 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
       URL.revokeObjectURL(imagePreview.objectUrl);
       setImagePreview(null);
       await sendText(`__img__:${data.url}`);
-    } catch { setSending(false); }
+    } catch { setSending(false); setSendError("Couldn't send the photo. Try again."); }
   };
 
   // ── Voice ─────────────────────────────────────────────────────────────────────
@@ -132,7 +148,7 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
           const data = await res.json();
           if (!data.url) throw new Error('Upload failed');
           await sendText(`__audio__:${data.url}`);
-        } catch { setSending(false); }
+        } catch { setSending(false); setSendError("Couldn't send the voice message. Try again."); }
       };
 
       recorder.start(250);
@@ -238,6 +254,10 @@ export default function MessageInput({ itemId, receiverId, senderName, onSent, r
               {sending ? <Loader2 size={16} className="animate-spin" /> : <><Send size={15} />Send Photo</>}
             </button>
           </div>
+        )}
+
+        {sendError && (
+          <p role="alert" className="px-4 pt-2 text-xs font-semibold text-[#FF6B6B]">{sendError}</p>
         )}
 
         {/* ── Quick emojis ── */}

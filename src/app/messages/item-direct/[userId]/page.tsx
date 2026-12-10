@@ -8,6 +8,7 @@
  * with the user or pick one of their listings to start a new one.
  */
 
+import { fetchJson } from '@/lib/client/api';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
@@ -44,17 +45,22 @@ export default function ItemDirectPage() {
   useEffect(() => {
     if (!isLoaded || !clerkUser || !targetId) return;
 
+    let cancelled = false;
     Promise.all([
-      fetch(`/api/users/${targetId}`).then(r => r.json()),
-      fetch(`/api/users/${targetId}?listings=1`).then(r => r.json()),
-      fetch('/api/messages?list=true').then(r => r.json()).catch(() => []),
-    ]).then(([prof, profWithListings, convos]) => {
+      fetchJson<PublicProfile & { listings?: Item[] }>(`/api/users/${targetId}?listings=1`),
+      fetchJson<ConversationPreview[]>('/api/messages?list=true').catch(() => [] as ConversationPreview[]),
+    ]).then(([prof, convos]) => {
+      if (cancelled) return;
       setProfile(prof);
-      setListings(Array.isArray(profWithListings.listings) ? profWithListings.listings : []);
+      setListings(Array.isArray(prof.listings) ? prof.listings : []);
       const allConvos: ConversationPreview[] = Array.isArray(convos) ? convos : [];
       setExisting(allConvos.filter(c => c.otherUserId === targetId));
-      setLoading(false);
+    }).catch(() => {
+      if (!cancelled) setProfile(null); // shows the "User not found" branch
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
     });
+    return () => { cancelled = true; };
   }, [isLoaded, clerkUser, targetId]);
 
   if (loading || !isLoaded) {

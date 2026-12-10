@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { ArrowLeft, Plus, Trash2, X } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import { Item } from '@/lib/types';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage } from '@/lib/client/api';
 
 interface Collection {
   id: string; name: string; emoji: string;
@@ -16,6 +18,10 @@ export default function BoardsPage() {
   const router = useRouter();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [newName, setNewName] = useState('');
   const [showNew, setShowNew] = useState(false);
 
@@ -24,48 +30,66 @@ export default function BoardsPage() {
   const [boardItems, setBoardItems] = useState<Item[]>([]);
 
   useEffect(() => {
-    fetch('/api/collections').then(r => r.json()).then(d => {
-      setCollections(Array.isArray(d) ? d : []);
-      setLoading(false);
-    });
-  }, []);
+    setLoading(true);
+    setLoadError(false);
+    fetchJson<Collection[]>('/api/collections')
+      .then(d => setCollections(Array.isArray(d) ? d : []))
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
+  }, [reloadKey]);
 
   const openBoard = async (col: Collection) => {
     setActiveBoard(col);
-    const items = await fetch(`/api/collections/${col.id}`).then(r => r.json());
-    setBoardItems(Array.isArray(items) ? items : []);
+    setBoardItems([]);
+    setBoardLoading(true);
+    setActionError('');
+    try {
+      const items = await fetchJson<Item[]>(`/api/collections/${col.id}`);
+      setBoardItems(Array.isArray(items) ? items : []);
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't load this board."));
+    } finally {
+      setBoardLoading(false);
+    }
   };
 
   const createBoard = async () => {
     if (!newName.trim()) return;
-    const res = await fetch('/api/collections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newName.trim(), emoji: '📌' }),
-    });
-    const col = await res.json();
-    setCollections(prev => [col, ...prev]);
-    setNewName('');
-    setShowNew(false);
+    setActionError('');
+    try {
+      const col = await sendJson<Collection>('/api/collections', 'POST', { name: newName.trim(), emoji: '📌' });
+      setCollections(prev => [{ ...col, previewImages: col.previewImages ?? [], itemCount: col.itemCount ?? 0 }, ...prev]);
+      setNewName('');
+      setShowNew(false);
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't create the board."));
+    }
   };
 
   const deleteBoard = async (id: string) => {
-    await fetch(`/api/collections/${id}`, { method: 'DELETE' });
-    setCollections(prev => prev.filter(c => c.id !== id));
-    if (activeBoard?.id === id) setActiveBoard(null);
+    if (!window.confirm('Delete this board?')) return;
+    setActionError('');
+    try {
+      await sendJson(`/api/collections/${id}`, 'DELETE');
+      setCollections(prev => prev.filter(c => c.id !== id));
+      if (activeBoard?.id === id) setActiveBoard(null);
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't delete the board."));
+    }
   };
 
   const removeFromBoard = async (itemId: string) => {
     if (!activeBoard) return;
-    await fetch(`/api/collections/${activeBoard.id}/items`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId }),
-    });
-    setBoardItems(prev => prev.filter(i => i.id !== itemId));
-    setCollections(prev => prev.map(c =>
-      c.id === activeBoard.id ? { ...c, itemCount: Math.max(0, c.itemCount - 1) } : c
-    ));
+    setActionError('');
+    try {
+      await sendJson(`/api/collections/${activeBoard.id}/items`, 'DELETE', { itemId });
+      setBoardItems(prev => prev.filter(i => i.id !== itemId));
+      setCollections(prev => prev.map(c =>
+        c.id === activeBoard.id ? { ...c, itemCount: Math.max(0, c.itemCount - 1) } : c
+      ));
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't remove that item."));
+    }
   };
 
   // Board detail view
@@ -84,7 +108,12 @@ export default function BoardsPage() {
         </div>
 
         <div className="flex-1 pb-24">
-          {boardItems.length === 0 ? (
+          {actionError && <p role="alert" className="px-4 pt-3 text-sm font-semibold text-[#FF6B6B]">{actionError}</p>}
+          {boardLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <div className="w-8 h-8 border-2 border-[#E63946] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : boardItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 px-8 text-center">
               <div className="text-4xl mb-3">{activeBoard.emoji}</div>
               <p className="font-bold text-white">Board is empty</p>
@@ -93,7 +122,7 @@ export default function BoardsPage() {
           ) : (
             <div className="grid grid-cols-3 gap-[1px]">
               {boardItems.map(item => (
-                <div key={item.id} className="relative aspect-[3/4] bg-[#F2F2F2] overflow-hidden">
+                <div key={item.id} className="relative aspect-[3/4] bg-[#262626] overflow-hidden">
                   <Link href={`/item/${item.id}`}>
                     {item.images?.[0] && (
                       <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
@@ -163,6 +192,8 @@ export default function BoardsPage() {
           <div className="flex items-center justify-center py-20">
             <div className="w-8 h-8 border-2 border-[#E63946] border-t-transparent rounded-full animate-spin" />
           </div>
+        ) : loadError ? (
+          <ErrorState message="Couldn't load your boards." onRetry={() => setReloadKey(k => k + 1)} />
         ) : collections.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="text-5xl mb-4">📌</div>
@@ -179,7 +210,7 @@ export default function BoardsPage() {
               <button key={col.id} onClick={() => openBoard(col)}
                 className="bg-[#1c1c1c] rounded-2xl overflow-hidden text-left active:opacity-80 transition-opacity">
                 {/* Preview grid */}
-                <div className="aspect-square grid grid-cols-2 gap-[1px] bg-[#E8E8E8]">
+                <div className="aspect-square grid grid-cols-2 gap-[1px] bg-white/15">
                   {[0, 1, 2, 3].map(i => (
                     <div key={i} className="bg-[#1c1c1c] overflow-hidden">
                       {col.previewImages[i] && (
