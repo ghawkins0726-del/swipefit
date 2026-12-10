@@ -1,24 +1,13 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { withAuth } from '@/lib/api-helpers';
-import { getStripe } from '@/lib/stripe';
-import { getOrCreateUser } from '@/lib/db';
-import { setUserStripeCustomerId } from '@/lib/db-coin-flip';
+import { getStripe, ensureStripeCustomer } from '@/lib/stripe';
 
 export const POST = withAuth(async (_req, { userId }) => {
-  const stripe = getStripe();
-  const user = await getOrCreateUser(userId);
+  const clerkUser = await currentUser();
+  const customerId = await ensureStripeCustomer(userId, clerkUser?.emailAddresses?.[0]?.emailAddress);
 
-  let customerId = user.stripeCustomerId;
-  if (!customerId) {
-    const clerkUser = await currentUser();
-    const email = clerkUser?.emailAddresses?.[0]?.emailAddress;
-    const customer = await stripe.customers.create({ email: email ?? undefined });
-    customerId = customer.id;
-    await setUserStripeCustomerId(userId, customerId);
-  }
-
-  const setupIntent = await stripe.setupIntents.create({
+  const setupIntent = await getStripe().setupIntents.create({
     customer: customerId,
     usage: 'off_session',
   });

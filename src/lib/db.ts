@@ -360,6 +360,13 @@ async function _runInitDb(): Promise<void> {
       processed_at BIGINT NOT NULL
     )
   `;
+  // S-R11: claim states. 'processing' = a handler is (or was) running; 'done' = finished.
+  // Rows that predate this column were fully processed, hence DEFAULT 'done'.
+  await db`ALTER TABLE processed_webhook_events ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'done'`;
+  // Lookups the webhook does on every event (S-R11)
+  await db`CREATE INDEX IF NOT EXISTS idx_users_stripe_customer ON users(stripe_customer_id)`;
+  await db`CREATE INDEX IF NOT EXISTS idx_users_stripe_account ON users(stripe_account_id)`;
+  await db`CREATE INDEX IF NOT EXISTS idx_orders_payment_intent ON orders(stripe_payment_intent_id)`;
   // Auto-purge events older than 30 days (Stripe's max retry window)
   await db`DELETE FROM processed_webhook_events WHERE processed_at < ${Date.now() - 30 * 24 * 3600 * 1000}`;
 
@@ -683,7 +690,22 @@ export async function getOrCreateUser(userId: string, displayName?: string): Pro
 
 export async function setPremium(userId: string, isPremium: boolean, premiumUntil?: number, stripeCustomerId?: string): Promise<void> {
   const db = sql();
-  await db`UPDATE users SET is_premium = ${isPremium}, premium_until = ${premiumUntil ?? null}, stripe_customer_id = COALESCE(${stripeCustomerId ?? null}, stripe_customer_id) WHERE id = ${userId}`;
+  await db`UPDATE users SET is_premium = ${isPremium}, premium_until = ${premiumUntil ?? null}, stripe_customer_id = COALESCE(stripe_customer_id, ${stripeCustomerId ?? null}) WHERE id = ${userId}`;
+}
+
+/**
+ * Race-safe: stores the customer id only if the user has none yet. Returns the id that
+ * ends up on the user (ours, or the one a concurrent request stored first). (S-17)
+ */
+export async function claimStripeCustomerId(userId: string, customerId: string): Promise<string> {
+  const db = sql();
+  const rows = await db`
+    UPDATE users SET stripe_customer_id = ${customerId}
+    WHERE id = ${userId} AND stripe_customer_id IS NULL
+    RETURNING stripe_customer_id`;
+  if (rows[0]) return rows[0].stripe_customer_id as string;
+  const cur = await db`SELECT stripe_customer_id FROM users WHERE id = ${userId}`;
+  return (cur[0]?.stripe_customer_id as string | null) ?? customerId;
 }
 
 export async function getUserByStripeCustomer(stripeCustomerId: string): Promise<UserProfile | null> {
@@ -1091,7 +1113,8 @@ export async function updateOfferStatus(
 // ─── Notifications ────────────────────────────────────────────────────────────
 export async function createNotification(n: Omit<Notification, 'read'>): Promise<void> {
   const db = sql();
-  await db`INSERT INTO notifications VALUES (${n.id}, ${n.userId}, ${n.type}, ${n.title}, ${n.body}, false, ${n.payload}, ${n.createdAt})`;
+  // ON CONFLICT: webhook handlers use deterministic ids, so a re-run must not fail on the primary key.
+  await db`INSERT INTO notifications VALUES (${n.id}, ${n.userId}, ${n.type}, ${n.title}, ${n.body}, false, ${n.payload}, ${n.createdAt}) ON CONFLICT (id) DO NOTHING`;
 }
 
 export async function getNotifications(userId: string): Promise<Notification[]> {
@@ -1238,6 +1261,23 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
 export async function updateOrderStatus(orderId: string, status: Order['status']): Promise<void> {
   const db = sql();
   await db`UPDATE orders SET status = ${status}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
+}
+
+/**
+ * Webhook: pending_payment -> processing, conditional in SQL. Returns false when the order
+ * was not awaiting payment (already paid, or cancelled/released while the buyer paid late).
+ */
+export async function markOrderPaid(orderId: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE orders SET status = 'processing', updated_at = ${Date.now()}
+    WHERE id = ${orderId} AND status = 'pending_payment'
+    RETURNING id`;
+  return rows.length > 0;
+}
+
+export async function getOrderByPaymentIntent(paymentIntentId: string): Promise<Order | null> {
+  const rows = await sql()`SELECT * FROM orders WHERE stripe_payment_intent_id = ${paymentIntentId} LIMIT 1`;
+  return rows[0] ? rowToOrder(rows[0]) : null;
 }
 
 /** Webhook: remember the PaymentIntent so the order can be refunded later. */
@@ -2278,29 +2318,41 @@ export async function getCollaborativeItemIds(
 
 
 // ─── Stripe webhook idempotency ───────────────────────────────────────────────
-/**
- * Atomically claim a webhook event for processing. Returns true if THIS call
- * won the claim (caller should process the event), false if it was already
- * claimed (caller should no-op). The INSERT..ON CONFLICT DO NOTHING RETURNING
- * both checks and records in one race-free round trip — never record before the
- * handler runs, or a handler failure would leave the event marked processed and
- * Stripe's retry would skip it forever. Pair with releaseWebhookEvent on failure.
- */
-export async function claimWebhookEvent(eventId: string): Promise<boolean> {
-  const db = sql();
-  const rows = await db`
-    INSERT INTO processed_webhook_events (event_id, processed_at)
-    VALUES (${eventId}, ${Date.now()})
-    ON CONFLICT (event_id) DO NOTHING
-    RETURNING event_id
-  `;
-  return rows.length > 0;
-}
+/** A claim older than this is assumed to belong to a handler that died (timeout, deploy). */
+export const WEBHOOK_CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
+
+export type WebhookClaim = 'claimed' | 'done' | 'busy';
 
 /**
- * Release a previously claimed event so Stripe's retry can reprocess it. Call
- * this when a handler throws after claimWebhookEvent succeeded.
+ * Claim a webhook event for processing, in one race-free statement.
+ *  - 'claimed': this delivery should process the event (new, or taking over a stale 'processing' claim)
+ *  - 'done':    already fully processed; acknowledge and skip
+ *  - 'busy':    another delivery is processing it right now; answer 5xx so Stripe retries later
+ * The claim is 'processing' until markWebhookEventDone; if the handler dies, a retry after
+ * WEBHOOK_CLAIM_TIMEOUT_MS takes over instead of the event being lost. Pair with
+ * releaseWebhookEvent when a handler throws.
  */
+export async function claimWebhookEvent(eventId: string): Promise<WebhookClaim> {
+  const db = sql();
+  const now = Date.now();
+  const rows = await db`
+    INSERT INTO processed_webhook_events (event_id, processed_at, status)
+    VALUES (${eventId}, ${now}, 'processing')
+    ON CONFLICT (event_id) DO UPDATE SET processed_at = ${now}, status = 'processing'
+      WHERE processed_webhook_events.status = 'processing'
+        AND processed_webhook_events.processed_at < ${now - WEBHOOK_CLAIM_TIMEOUT_MS}
+    RETURNING event_id`;
+  if (rows.length > 0) return 'claimed';
+  const cur = await db`SELECT status FROM processed_webhook_events WHERE event_id = ${eventId}`;
+  return cur[0]?.status === 'processing' ? 'busy' : 'done';
+}
+
+export async function markWebhookEventDone(eventId: string): Promise<void> {
+  const db = sql();
+  await db`UPDATE processed_webhook_events SET status = 'done', processed_at = ${Date.now()} WHERE event_id = ${eventId}`;
+}
+
+/** Release a claim so Stripe's retry can reprocess the event. Call when a handler throws. */
 export async function releaseWebhookEvent(eventId: string): Promise<void> {
   const db = sql();
   await db`DELETE FROM processed_webhook_events WHERE event_id = ${eventId}`;
