@@ -1,3 +1,4 @@
+import { parseMoney } from '@/lib/validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { v4 as uuid } from 'uuid';
@@ -30,8 +31,8 @@ export async function POST(req: NextRequest) {
   // ── Amount validation: never trust the client price ────────────────────────
   // Look for an accepted or countered offer from this buyer for this item.
   // If one exists, the amount must match it. Otherwise it must match the listed price.
-  const requestedAmount = parseFloat(String(amount));
-  if (!isFinite(requestedAmount) || requestedAmount <= 0) {
+  const requestedAmount = parseMoney(amount);
+  if (requestedAmount == null) {
     return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
   }
   const buyerOffers = await getOffersByUser(userId, 'buyer');
@@ -43,11 +44,14 @@ export async function POST(req: NextRequest) {
   const authorisedAmount = acceptedOffer
     ? (acceptedOffer.status === 'countered' ? (acceptedOffer.counterAmount ?? acceptedOffer.amount) : acceptedOffer.amount)
     : item.price;
-  if (Math.abs(requestedAmount - authorisedAmount) > 0.01) {
+  // A buyer with an accepted/countered offer may still pay list price.
+  const matchesOffer = Math.abs(requestedAmount - authorisedAmount) <= 0.01;
+  const matchesList = Math.abs(requestedAmount - item.price) <= 0.01;
+  if (!matchesOffer && !matchesList) {
     return NextResponse.json({ error: 'Amount does not match authorised price' }, { status: 400 });
   }
   // Use the server-validated amount from here on — never the raw client value
-  const validatedAmount = authorisedAmount;
+  const validatedAmount = matchesOffer ? authorisedAmount : item.price;
 
   // The seller must have a Stripe Connect account that can accept charges.
   const seller = await getOrCreateUser(sellerId);

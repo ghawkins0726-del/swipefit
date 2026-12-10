@@ -5,6 +5,12 @@ import { getItems, getSellerItems, createItem } from '@/lib/db';
 import { classifyAndSave } from '@/lib/classification';
 import { Item } from '@/lib/types';
 import { checkRateLimit, listingLimiter } from '@/lib/ratelimit';
+import { parseMoney, isOneOf, str, optStr, strList, imageList, priceRangeFor, CONDITIONS, CATEGORIES } from '@/lib/validate';
+
+function clampInt(v: string | null, def: number, min: number, max: number): number {
+  const n = parseInt(v ?? '', 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+}
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -14,8 +20,8 @@ export async function GET(req: NextRequest) {
     const items = await getSellerItems(sellerId);
     return NextResponse.json(items);
   }
-  const limit = parseInt(searchParams.get('limit') ?? '20');
-  const offset = parseInt(searchParams.get('offset') ?? '0');
+  const limit = clampInt(searchParams.get('limit'), 20, 1, 50);
+  const offset = clampInt(searchParams.get('offset'), 0, 0, 10_000);
   const items = await getItems(limit, offset);
   return NextResponse.json(items);
 }
@@ -32,35 +38,40 @@ export async function POST(req: NextRequest) {
     || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
     || 'SwipeFit User';
 
-  const body = await req.json();
-  const {
-    title, description, price,
-    images, category, subcategory, styles, colors, size, brand, condition,
-  } = body;
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
 
-  if (!title || !price || !category || !images?.length) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+  const title = str(body.title, 120);
+  const priceNum = parseMoney(body.price);
+  const images = imageList(body.images);
+  if (!title || priceNum == null || !images || !isOneOf(body.category, CATEGORIES)) {
+    return NextResponse.json({ error: 'Invalid or missing fields (title, price, category, images)' }, { status: 400 });
   }
-
-  const priceNum = parseFloat(price);
-  let priceRange = 0;
-  if (priceNum >= 500) priceRange = 4;
-  else if (priceNum >= 200) priceRange = 3;
-  else if (priceNum >= 75) priceRange = 2;
-  else if (priceNum >= 25) priceRange = 1;
+  const category = body.category;
+  const description = optStr(body.description, 2000);
+  const brand = optStr(body.brand, 80);
+  const size = optStr(body.size, 20);
+  const subcategory = optStr(body.subcategory, 60);
+  const styles = body.styles === undefined ? [] : strList(body.styles, 20, 40);
+  const colors = body.colors === undefined ? [] : strList(body.colors, 20, 40);
+  const condition = body.condition === undefined ? 'good' : body.condition;
+  if (description == null || brand == null || size == null || subcategory == null || !styles || !colors || !isOneOf(condition, CONDITIONS)) {
+    return NextResponse.json({ error: 'Invalid field value' }, { status: 400 });
+  }
+  const priceRange = priceRangeFor(priceNum);
 
   const item: Item = {
     id: uuid(),
     sellerId: userId,
     sellerName: displayName,
-    title, description: description || '',
+    title, description,
     price: priceNum,
     images, category,
     subcategory: subcategory || category,
-    styles: styles || [], colors: colors || [],
+    styles, colors,
     size: size || 'one size',
     brand: brand || 'Unknown',
-    condition: condition || 'good',
+    condition,
     priceRange, createdAt: Date.now(),
     likes: 0, views: 0, sold: false,
   };

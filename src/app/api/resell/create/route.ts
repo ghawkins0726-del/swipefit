@@ -6,16 +6,22 @@ import {
   createResellListingWithHistory,
   getResellListings,
 } from '@/lib/db';
+import { parseMoney, isOneOf, imageList, isUniqueViolation, CONDITIONS } from '@/lib/validate';
 import { ResellListing, ResellPriceHistory } from '@/lib/db-types';
 
 export async function POST(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { orderId, condition, price, images } = await req.json();
-  if (!orderId || !condition || !price) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  const { orderId, condition } = body;
+  const parsedPrice = parseMoney(body.price);
+  if (typeof orderId !== 'string' || !orderId || !isOneOf(condition, CONDITIONS) || parsedPrice == null) {
+    return NextResponse.json({ error: 'Invalid or missing fields' }, { status: 400 });
   }
+  const images = imageList(body.images);
+  if (!images) return NextResponse.json({ error: 'Invalid images' }, { status: 400 });
 
   // Validate user owns the order
   const order = await getOrderById(orderId);
@@ -23,8 +29,8 @@ export async function POST(req: NextRequest) {
   if (order.buyerId !== userId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   // Check order status is valid for reselling
-  if (['pending_payment', 'cancelled', 'refunded', 'refund_requested'].includes(order.status)) {
-    return NextResponse.json({ error: 'Order cannot be resold in its current state' }, { status: 409 });
+  if (order.status !== 'delivered') {
+    return NextResponse.json({ error: 'You can resell after the order is delivered' }, { status: 409 });
   }
 
   // Check no active resell listing exists for this order
@@ -40,9 +46,9 @@ export async function POST(req: NextRequest) {
     originalOrderId: orderId,
     sellerUserId: userId,
     itemId: order.itemId,
-    condition: condition as ResellListing['condition'],
-    price: parseFloat(String(price)),
-    images: Array.isArray(images) ? images : [],
+    condition,
+    price: parsedPrice,
+    images,
     status: 'active',
     createdAt: now,
     updatedAt: now,
@@ -58,7 +64,15 @@ export async function POST(req: NextRequest) {
     createdAt: now,
   };
 
-  await createResellListingWithHistory(listing, historyEntry);
+  try {
+    await createResellListingWithHistory(listing, historyEntry);
+  } catch (err) {
+    // idx_resell_one_live_per_order: one live listing per order
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: 'A resell listing already exists for this order' }, { status: 409 });
+    }
+    throw err;
+  }
 
   return NextResponse.json({ listing });
 }

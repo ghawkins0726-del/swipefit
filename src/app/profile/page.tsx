@@ -211,7 +211,7 @@ export default function ProfilePage() {
 
   const saveName = async () => {
     if (!nameInput.trim()) return;
-    await fetch('/api/profile', {
+    await fetch('/api/profile/update', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: nameInput.trim() }),
     });
@@ -220,7 +220,7 @@ export default function ProfilePage() {
   };
   const saveBio = async () => {
     const trimmed = bioInput.trim().slice(0, 160);
-    await fetch('/api/profile', {
+    await fetch('/api/profile/update', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bio: trimmed }),
     });

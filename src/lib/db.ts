@@ -2,6 +2,7 @@
  * Database layer — Neon serverless Postgres.
  * Works in Vercel serverless functions and local dev (after `vercel env pull`).
  */
+import { priceRangeFor } from '@/lib/validate';
 import { randomUUID } from 'crypto';
 import { neon, NeonQueryFunction } from '@neondatabase/serverless';
 import { Item, SwipeRecord, UserProfile } from './types';
@@ -328,6 +329,14 @@ async function _runInitDb(): Promise<void> {
   `;
   await db`CREATE INDEX IF NOT EXISTS idx_resell_item ON resell_listings(item_id, status)`;
   await db`CREATE INDEX IF NOT EXISTS idx_resell_seller ON resell_listings(seller_user_id)`;
+  // S-15: one live resell listing per order. Best-effort: legacy duplicate rows would make
+  // CREATE fail, and schema init must not take the whole app down with it.
+  try {
+    await db`CREATE UNIQUE INDEX IF NOT EXISTS idx_resell_one_live_per_order
+      ON resell_listings(original_order_id) WHERE status IN ('active', 'held', 'sold')`;
+  } catch (err) {
+    console.error('[initDb] could not create idx_resell_one_live_per_order (duplicate legacy rows?):', err);
+  }
 
   await db`
     CREATE TABLE IF NOT EXISTS resell_price_history (
@@ -1025,17 +1034,19 @@ export async function getOfferById(offerId: string): Promise<Offer | null> {
   return rows[0] ? rowToOffer(rows[0]) : null;
 }
 
+/** Moves a live (pending/countered) offer; returns false if it was already resolved. */
 export async function updateOfferStatus(
   offerId: string,
   status: 'accepted' | 'declined' | 'countered',
   counterAmount?: number,
-): Promise<void> {
+): Promise<boolean> {
   const db = sql();
-  if (status === 'countered' && counterAmount != null) {
-    await db`UPDATE offers SET status = ${status}, counter_amount = ${counterAmount} WHERE id = ${offerId}`;
-  } else {
-    await db`UPDATE offers SET status = ${status} WHERE id = ${offerId}`;
-  }
+  const rows = status === 'countered' && counterAmount != null
+    ? await db`UPDATE offers SET status = ${status}, counter_amount = ${counterAmount}
+               WHERE id = ${offerId} AND status IN ('pending', 'countered') RETURNING id`
+    : await db`UPDATE offers SET status = ${status}
+               WHERE id = ${offerId} AND status IN ('pending', 'countered') RETURNING id`;
+  return rows.length > 0;
 }
 
 // ─── Notifications ────────────────────────────────────────────────────────────
@@ -1804,7 +1815,7 @@ export async function getUserPreferences(userId: string): Promise<UserPref | nul
 
 // ─── Item editing ─────────────────────────────────────────────────────────────
 
-type ItemUpdates = Partial<Pick<Item, 'title' | 'description' | 'price' | 'images' | 'condition' | 'brand' | 'size' | 'styles' | 'colors'>>;
+type ItemUpdates = Partial<Pick<Item, 'title' | 'description' | 'price' | 'priceRange' | 'images' | 'condition' | 'brand' | 'size' | 'styles' | 'colors'>>;
 
 export async function updateItem(itemId: string, sellerId: string, updates: ItemUpdates): Promise<Item | null> {
   const db = sql();
@@ -1815,7 +1826,7 @@ export async function updateItem(itemId: string, sellerId: string, updates: Item
   if (updates.description !== undefined)
     await db`UPDATE items SET description = ${updates.description} WHERE id = ${itemId} AND seller_id = ${sellerId} AND NOT sold`;
   if (updates.price !== undefined)
-    await db`UPDATE items SET price = ${updates.price} WHERE id = ${itemId} AND seller_id = ${sellerId} AND NOT sold`;
+    await db`UPDATE items SET price = ${updates.price}, price_range = ${updates.priceRange ?? priceRangeFor(updates.price)} WHERE id = ${itemId} AND seller_id = ${sellerId} AND NOT sold`;
 
   if (updates.images !== undefined)
     await db`UPDATE items SET images = ${JSON.stringify(updates.images)} WHERE id = ${itemId} AND seller_id = ${sellerId} AND NOT sold`;

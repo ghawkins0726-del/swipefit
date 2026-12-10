@@ -6,6 +6,7 @@ import {
   createOffer, getOffersByUser, getOfferById,
   updateOfferStatus, getItemById, createNotification, sendMessage,
 } from '@/lib/db';
+import { parseMoney, isOneOf, optStr, isUniqueViolation } from '@/lib/validate';
 
 export async function POST(req: NextRequest) {
   const { userId: buyerId } = await auth();
@@ -14,12 +15,18 @@ export async function POST(req: NextRequest) {
   const limited = await checkRateLimit(offersLimiter, buyerId);
   if (limited) return limited;
 
-  const body = await req.json();
-  const { itemId, amount, message } = body;
-  if (!itemId || !amount) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  const { itemId, amount, message: rawMessage } = body as Record<string, unknown>;
+  if (typeof itemId !== 'string' || !itemId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  const parsedAmount = parseMoney(amount);
+  if (parsedAmount == null) return NextResponse.json({ error: 'Invalid offer amount' }, { status: 400 });
+  const message = optStr(rawMessage, 500);
+  if (message == null) return NextResponse.json({ error: 'Message too long (max 500 chars)' }, { status: 400 });
 
   const item = await getItemById(itemId);
   if (!item) return NextResponse.json({ error: 'Item not found' }, { status: 404 });
+  if (item.sold) return NextResponse.json({ error: 'This item has already sold' }, { status: 409 });
   if (item.sellerId === buyerId) return NextResponse.json({ error: 'Cannot offer on your own item' }, { status: 400 });
 
   const clerkUser = await currentUser();
@@ -27,20 +34,27 @@ export async function POST(req: NextRequest) {
     || `${clerkUser?.firstName ?? ''} ${clerkUser?.lastName ?? ''}`.trim()
     || 'SwipeFit User';
 
-  const parsedAmount = parseFloat(amount);
   const now = Date.now();
   const offerId = uuid();
 
-  await createOffer({
-    id: offerId,
-    buyerId,
-    sellerId: item.sellerId,
-    itemId,
-    amount: parsedAmount,
-    message: message || '',
-    status: 'pending',
-    createdAt: now,
-  });
+  try {
+    await createOffer({
+      id: offerId,
+      buyerId,
+      sellerId: item.sellerId,
+      itemId,
+      amount: parsedAmount,
+      message,
+      status: 'pending',
+      createdAt: now,
+    });
+  } catch (err) {
+    // Partial unique index: one live offer per buyer per item.
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: 'You already have an open offer on this item' }, { status: 409 });
+    }
+    throw err;
+  }
 
   // Auto-send a message to open the conversation thread
   const autoText = message
@@ -81,7 +95,7 @@ export async function GET(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
-  const role = (searchParams.get('role') ?? 'buyer') as 'buyer' | 'seller';
+  const role = searchParams.get('role') === 'seller' ? 'seller' : 'buyer';
   return NextResponse.json(await getOffersByUser(userId, role));
 }
 
@@ -89,16 +103,30 @@ export async function PATCH(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
-  const { offerId, status, counterAmount } = body;
-  if (!offerId || !status) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  const { offerId, status, counterAmount: rawCounter } = body as Record<string, unknown>;
+  if (typeof offerId !== 'string' || !offerId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  if (!isOneOf(status, ['accepted', 'declined', 'countered'] as const)) {
+    return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+  }
+  const counterAmount = status === 'countered' ? parseMoney(rawCounter) : null;
+  if (status === 'countered' && counterAmount == null) {
+    return NextResponse.json({ error: 'Invalid counter amount' }, { status: 400 });
+  }
 
   // Verify the acting user is the seller on this offer
   const offer = await getOfferById(offerId);
   if (!offer) return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
   if (offer.sellerId !== userId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  await updateOfferStatus(offerId, status, counterAmount);
+  // State machine: only live offers (pending / countered) can move, and never
+  // back out of accepted/declined. The UPDATE re-checks this atomically.
+  if (offer.status !== 'pending' && offer.status !== 'countered') {
+    return NextResponse.json({ error: 'Offer already resolved' }, { status: 409 });
+  }
+  const moved = await updateOfferStatus(offerId, status, counterAmount ?? undefined);
+  if (!moved) return NextResponse.json({ error: 'Offer already resolved' }, { status: 409 });
 
   // Notify the buyer of the seller's response
   const item = await getItemById(offer.itemId);

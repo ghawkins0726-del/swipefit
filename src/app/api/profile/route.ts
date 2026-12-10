@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { strList } from '@/lib/validate';
 import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import {
-  getOrCreateUser, getLikedItems, getNotifications, markAllRead, updateUser,
+  getOrCreateUser, getLikedItems, getNotifications, markAllRead,
   getSellerItems, getOrderCount, getFollowCounts, getSellerRating,
   getPreferredSizes, savePreferredSizes,
 } from '@/lib/db';
@@ -43,18 +44,25 @@ export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
   }
 });
 
+/**
+ * PATCH /api/profile — notifications read flag and preferred sizes only.
+ * Name/bio/avatar go through /api/profile/update, which validates them (S-13).
+ */
 export const PATCH = withAuth(async (req, { userId }) => {
   const body = await parseJson<{
-    name?: string;
-    bio?: string;
     markNotificationsRead?: boolean;
-    preferredSizes?: string[];
+    preferredSizes?: unknown;
   }>(req);
   if (!body) return apiError.badRequest('Invalid body');
 
-  const { name, bio, markNotificationsRead, preferredSizes } = body;
-  if (name !== undefined || bio !== undefined) await updateUser(userId, { name, bio });
+  const { markNotificationsRead, preferredSizes } = body;
+  let sizes: string[] | undefined;
+  if (preferredSizes !== undefined) {
+    const parsed = strList(preferredSizes, 30, 8);
+    if (!parsed) return apiError.badRequest('Invalid preferredSizes');
+    sizes = parsed;
+  }
   if (markNotificationsRead) await markAllRead(userId);
-  if (preferredSizes !== undefined) await savePreferredSizes(userId, preferredSizes);
+  if (sizes !== undefined) await savePreferredSizes(userId, sizes);
   return NextResponse.json({ ok: true });
 });
