@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft, Heart, Share2, ShoppingBag, MessageSquare,
   ChevronLeft, ChevronRight, Shield, Truck, X, Check,
-  Tag, Ruler, Palette, Calendar, Star, Package2
+  Tag, Ruler, Palette, Calendar, Package2
 } from 'lucide-react';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
@@ -15,6 +15,9 @@ import { VerifiedBadge } from '@/components/Badges';
 import { isVerified } from '@/lib/badges';
 import CoinFlipModal from '@/components/CoinFlipModal';
 import { COIN_FLIP_UI } from '@/lib/feature-flags';
+import StarRating from '@/components/StarRating';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage, isNotFound } from '@/lib/client/api';
 
 const CONDITION_LABELS: Record<string, string> = {
   new: 'New with tags',
@@ -37,6 +40,8 @@ export default function ItemPage() {
   const myId = clerkUser?.id ?? '';
 
   const [item, setItem] = useState<Item | null>(null);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');
+  const [seller, setSeller] = useState<{ ratingAverage: number; ratingCount: number } | null>(null);
   const [imgIndex, setImgIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
   const [liked, setLiked] = useState(false);
@@ -47,6 +52,7 @@ export default function ItemPage() {
   const [offerAmount, setOfferAmount] = useState('');
   const [offerNote, setOfferNote] = useState('');
   const [offerState, setOfferState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [offerError, setOfferError] = useState('');
 
   // Coin Flip
   const [showCoinFlip, setShowCoinFlip] = useState(false);
@@ -59,56 +65,76 @@ export default function ItemPage() {
   // Share toast
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    fetch(`/api/items/${id}`).then(r => r.json()).then((d: Item) => {
+  const loadItem = useCallback(async () => {
+    setLoadState('loading');
+    try {
+      const d = await fetchJson<Item>(`/api/items/${id}`);
       setItem(d);
       setLikeCount(d.likes);
-    });
+      setLoadState('ready');
+      // Real seller rating (U-03). Failure just leaves the seller as "New".
+      fetchJson<{ ratingAverage?: number; ratingCount?: number }>(`/api/users/${d.sellerId}`)
+        .then(u => setSeller({ ratingAverage: u.ratingAverage ?? 0, ratingCount: u.ratingCount ?? 0 }))
+        .catch(() => setSeller(null));
+    } catch (err) {
+      setLoadState(isNotFound(err) ? 'notfound' : 'error');
+    }
   }, [id]);
+
+  useEffect(() => { loadItem(); }, [loadItem]);
 
   const handleLike = useCallback(async () => {
     if (!item || !myId) return;
     const next = !liked;
     setLiked(next);
     setLikeCount(c => c + (next ? 1 : -1));
-    await fetch('/api/swipe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId: item.id, action: next ? 'like' : 'dislike' }),
-    });
+    try {
+      await sendJson('/api/swipe', 'POST', { itemId: item.id, action: next ? 'like' : 'dislike' });
+    } catch {
+      // Revert the optimistic update
+      setLiked(!next);
+      setLikeCount(c => c + (next ? -1 : 1));
+    }
   }, [item, liked, myId]);
 
   const sendOffer = async () => {
     if (!item || !offerAmount) return;
     setOfferState('sending');
-    await fetch('/api/offers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId: item.id, amount: offerAmount, message: offerNote }),
-    });
-    setOfferState('sent');
-    setTimeout(() => { setShowOffer(false); setOfferState('idle'); setOfferAmount(''); setOfferNote(''); }, 1800);
+    setOfferError('');
+    try {
+      await sendJson('/api/offers', 'POST', { itemId: item.id, amount: offerAmount, message: offerNote });
+      setOfferState('sent');
+      setTimeout(() => { setShowOffer(false); setOfferState('idle'); setOfferAmount(''); setOfferNote(''); }, 1800);
+    } catch (err) {
+      setOfferState('idle');
+      setOfferError(errorMessage(err, "Couldn't send your offer. Try again."));
+    }
   };
 
   const handleBuy = async () => {
     if (!item || !myId) return;
     setBuyState('loading');
     setBuyError('');
-    const res = await fetch('/api/stripe/item-checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId: item.id, amount: item.price }),
-    });
-    const data = await res.json();
-    if (data.url) {
-      window.location.href = data.url; // hand off to Stripe checkout
-    } else {
+    try {
+      const res = await fetch('/api/stripe/item-checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId: item.id, amount: item.price }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.url) {
+        window.location.href = data.url; // hand off to Stripe checkout
+        return;
+      }
       setBuyState('idle');
       if (data.code === 'seller_not_onboarded') {
         setBuyError("This seller hasn't set up payouts yet. We can't process payment until they do.");
       } else {
         setBuyError(data.error || 'Something went wrong. Try again.');
       }
+    } catch {
+      setBuyState('idle');
+      setBuyError('Network error. Check your connection and try again.');
     }
   };
 
@@ -121,6 +147,20 @@ export default function ItemPage() {
       setTimeout(() => setCopied(false), 2000);
     }
   };
+
+  if (loadState === 'notfound' || loadState === 'error') {
+    return (
+      <div className="min-h-screen bg-black flex flex-col">
+        <button onClick={() => router.back()} aria-label="Go back" className="m-4 w-9 h-9 flex items-center justify-center">
+          <ArrowLeft size={20} className="text-white" />
+        </button>
+        <ErrorState
+          message={loadState === 'notfound' ? 'This item is no longer available.' : "Couldn't load this item."}
+          onRetry={loadState === 'error' ? loadItem : undefined}
+        />
+      </div>
+    );
+  }
 
   if (!item || !isLoaded) {
     return (
@@ -286,12 +326,11 @@ export default function ItemPage() {
                   {isVerified(item.sellerId) && <VerifiedBadge size="xs" />}
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <div className="flex items-center gap-0.5">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} size={9} className="text-yellow-400 fill-yellow-400" />
-                    ))}
-                  </div>
-                  <span className="text-[10px] text-[#AAAAAA] font-semibold">Trusted seller</span>
+                  {seller && seller.ratingCount > 0 ? (
+                    <StarRating average={seller.ratingAverage} count={seller.ratingCount} size={10} />
+                  ) : (
+                    <span className="text-[10px] text-[#AAAAAA] font-semibold">New seller</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -481,6 +520,8 @@ export default function ItemPage() {
                     rows={2}
                     className="w-full border-2 border-[#2a2a2a] focus:border-[#0A0A0A] rounded-2xl px-4 py-3 text-sm text-white focus:outline-none resize-none mb-4 transition-colors"
                   />
+
+                  {offerError && <p role="alert" className="text-xs font-semibold text-[#FF6B6B] mb-3">{offerError}</p>}
 
                   <button
                     onClick={sendOffer}
