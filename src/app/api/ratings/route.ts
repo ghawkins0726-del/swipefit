@@ -22,7 +22,7 @@ export const POST = withAuth(async (req, { userId }) => {
   const order = await getOrderById(orderId);
   if (!order) return apiError.notFound('Order not found');
   if (order.buyerId !== userId) return apiError.forbidden('Only the buyer can rate this order');
-  if (order.status === 'pending_payment' || order.status === 'cancelled') {
+  if (['pending_payment', 'cancelled', 'refunded', 'refund_requested'].includes(order.status)) {
     return apiError.badRequest("Can't rate an unpaid or cancelled order");
   }
 

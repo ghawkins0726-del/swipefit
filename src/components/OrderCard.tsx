@@ -10,6 +10,9 @@ const STATUS_CONFIG: Record<Order['status'], { label: string; color: string; bg:
   processing:      { label: 'Processing',      color: 'text-blue-600',   bg: 'bg-blue-500/10'   },
   shipped:         { label: 'Shipped',         color: 'text-[#E63946]',  bg: 'bg-[#E63946]/10'    },
   delivered:       { label: 'Delivered',       color: 'text-emerald-600',bg: 'bg-emerald-50'},
+  completed:        { label: 'Completed',        color: 'text-emerald-600',bg: 'bg-emerald-50'},
+  refund_requested: { label: 'Refund Requested', color: 'text-amber-600',  bg: 'bg-amber-500/10'},
+  refunded:         { label: 'Refunded',         color: 'text-gray-400',   bg: 'bg-gray-100'  },
   cancelled:       { label: 'Cancelled',       color: 'text-gray-400',   bg: 'bg-gray-100'  },
 };
 

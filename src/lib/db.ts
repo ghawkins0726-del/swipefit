@@ -199,6 +199,12 @@ async function _runInitDb(): Promise<void> {
   await db`CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id)`;
   await db`CREATE INDEX IF NOT EXISTS idx_orders_item ON orders(item_id)`;
   await db`CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC)`;
+  // Refund / payout-delay lifecycle (S-R12)
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT`;
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_requested_at BIGINT`;
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_reason TEXT`;
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at BIGINT`;
+  await db`ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT`;
 
   // ── Recommendation engine tables ──────────────────────────────────────────
   await db`
@@ -1184,6 +1190,66 @@ export async function updateOrderStatus(orderId: string, status: Order['status']
   await db`UPDATE orders SET status = ${status}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
 }
 
+/** Webhook: remember the PaymentIntent so the order can be refunded later. */
+export async function setOrderPaymentIntent(orderId: string, paymentIntentId: string): Promise<void> {
+  await sql()`UPDATE orders SET stripe_payment_intent_id = ${paymentIntentId} WHERE id = ${orderId}`;
+}
+
+/** Buyer: delivered -> refund_requested, only inside the refund window. Conditional in SQL. */
+export async function requestOrderRefund(orderId: string, buyerId: string, reason: string, windowMs: number): Promise<boolean> {
+  const now = Date.now();
+  const rows = await sql()`
+    UPDATE orders SET status = 'refund_requested', refund_requested_at = ${now}, refund_reason = ${reason}, updated_at = ${now}
+    WHERE id = ${orderId} AND buyer_id = ${buyerId} AND status = 'delivered'
+      AND delivered_at IS NOT NULL AND delivered_at > ${now - windowMs}
+    RETURNING id`;
+  return rows.length > 0;
+}
+
+/** Cron: delivered orders whose refund window has passed -> completed. Returns how many. */
+export async function completeExpiredDeliveredOrders(windowMs: number): Promise<number> {
+  const now = Date.now();
+  const rows = await sql()`
+    UPDATE orders SET status = 'completed', updated_at = ${now}
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL AND delivered_at <= ${now - windowMs}
+    RETURNING id`;
+  return rows.length;
+}
+
+/** Admin: refund_requested -> completed (request denied). Conditional in SQL. */
+export async function denyOrderRefund(orderId: string): Promise<boolean> {
+  const rows = await sql()`
+    UPDATE orders SET status = 'completed', updated_at = ${Date.now()}
+    WHERE id = ${orderId} AND status = 'refund_requested' RETURNING id`;
+  return rows.length > 0;
+}
+
+/** Admin: mark refunded from a refundable state. Conditional in SQL. */
+export async function markOrderRefunded(orderId: string): Promise<boolean> {
+  const now = Date.now();
+  const rows = await sql()`
+    UPDATE orders SET status = 'refunded', refunded_at = ${now}, updated_at = ${now}
+    WHERE id = ${orderId} AND status IN ('processing', 'shipped', 'delivered', 'refund_requested')
+    RETURNING id`;
+  return rows.length > 0;
+}
+
+/** Put a refunded item back in the feed unless another live order holds it. */
+export async function relistItemAfterRefund(itemId: string): Promise<void> {
+  await sql()`
+    UPDATE items SET sold = false
+    WHERE id = ${itemId}
+      AND NOT EXISTS (
+        SELECT 1 FROM orders WHERE item_id = ${itemId}
+          AND status IN ('pending_payment', 'processing', 'shipped', 'delivered', 'completed', 'refund_requested')
+      )`;
+}
+
+export async function getOrdersByStatus(status: Order['status'], limit = 100): Promise<Order[]> {
+  const rows = await sql()`SELECT * FROM orders WHERE status = ${status} ORDER BY updated_at ASC LIMIT ${limit}`;
+  return rows.map(rowToOrder);
+}
+
 export async function updateOrderShippingAddress(orderId: string, address: string): Promise<void> {
   const db = sql();
   await db`UPDATE orders SET shipping_address = ${address}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
@@ -1198,10 +1264,10 @@ export async function markOrderShipped(orderId: string, sellerId: string, tracki
   return rows.length > 0;
 }
 
-/** Buyer-only: shipped -> delivered. Conditional in SQL. */
+/** Buyer-only: shipped -> delivered, stamping delivered_at (starts the 48h refund window). Conditional in SQL. */
 export async function markOrderDelivered(orderId: string, buyerId: string): Promise<boolean> {
   const rows = await sql()`
-    UPDATE orders SET status = 'delivered', updated_at = ${Date.now()}
+    UPDATE orders SET status = 'delivered', delivered_at = ${Date.now()}, updated_at = ${Date.now()}
     WHERE id = ${orderId} AND buyer_id = ${buyerId} AND status = 'shipped'
     RETURNING id`;
   return rows.length > 0;
@@ -1434,6 +1500,11 @@ function rowToOrder(row: Record<string, unknown>): Order {
     status: row.status as Order['status'],
     shippingAddress: row.shipping_address as string | undefined,
     trackingNumber: row.tracking_number as string | undefined,
+    deliveredAt: row.delivered_at != null ? Number(row.delivered_at) : undefined,
+    refundRequestedAt: row.refund_requested_at != null ? Number(row.refund_requested_at) : undefined,
+    refundReason: (row.refund_reason as string | null) ?? undefined,
+    refundedAt: row.refunded_at != null ? Number(row.refunded_at) : undefined,
+    stripePaymentIntentId: (row.stripe_payment_intent_id as string | null) ?? undefined,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };
@@ -2075,7 +2146,7 @@ export async function getUserWardrobe(
   const orderRows = await db`
     SELECT * FROM orders
     WHERE buyer_id = ${userId}
-      AND status NOT IN ('pending_payment', 'cancelled')
+      AND status NOT IN ('pending_payment', 'cancelled', 'refunded')
     ORDER BY created_at DESC
     LIMIT 100
   `;

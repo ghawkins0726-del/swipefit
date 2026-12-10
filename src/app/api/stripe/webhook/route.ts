@@ -6,6 +6,7 @@ import {
   setPremium,
   getUserByStripeCustomer,
   updateOrderStatus,
+  setOrderPaymentIntent,
   updateOrderShippingAddress,
   getOrderById,
   getItemById,
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest) {
         if (!orderId) break;
 
         await updateOrderStatus(orderId, 'processing');
+        // Keep the PaymentIntent so the order can be refunded later (S-R12)
+        if (typeof session.payment_intent === 'string') await setOrderPaymentIntent(orderId, session.payment_intent);
 
         // Persist shipping address collected during checkout
         const addr = session.collected_information?.shipping_details?.address
@@ -106,6 +109,8 @@ export async function POST(req: NextRequest) {
         if (!orderId) break;
 
         await updateOrderStatus(orderId, 'processing');
+        // Keep the PaymentIntent so the order can be refunded later (S-R12)
+        if (typeof session.payment_intent === 'string') await setOrderPaymentIntent(orderId, session.payment_intent);
 
         // Mark the resell listing as sold
         if (resellListingId) {

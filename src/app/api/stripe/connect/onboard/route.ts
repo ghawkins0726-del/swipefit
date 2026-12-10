@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { getStripe } from '@/lib/stripe';
+import { getStripe, applyPayoutDelay } from '@/lib/stripe';
 import { getOrCreateUser, setStripeAccountId } from '@/lib/db';
 
 /**
@@ -41,6 +41,9 @@ export async function POST() {
     accountId = account.id;
     await setStripeAccountId(userId, accountId);
   }
+
+  // 48h payout delay on every connected account, new or existing (S-R12). Non-fatal: onboarding must still proceed.
+  await applyPayoutDelay(accountId).catch(err => console.error('applyPayoutDelay failed:', err));
 
   // Account Link — one-time URL to Stripe's hosted onboarding form
   const baseUrl = process.env.NEXT_PUBLIC_URL || 'https://swipefit-ruby.vercel.app';

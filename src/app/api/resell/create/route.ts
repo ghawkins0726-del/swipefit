@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (order.buyerId !== userId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   // Check order status is valid for reselling
-  if (order.status === 'pending_payment' || order.status === 'cancelled') {
+  if (['pending_payment', 'cancelled', 'refunded', 'refund_requested'].includes(order.status)) {
     return NextResponse.json({ error: 'Order cannot be resold in its current state' }, { status: 409 });
   }
 

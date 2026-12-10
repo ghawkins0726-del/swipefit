@@ -11,6 +11,9 @@ const isPublicRoute = createRouteMatcher([
   '/api/classify-batch(.*)',
   '/api/migrate(.*)',
   '/api/stripe/webhook',
+  // Secret-header endpoints (no Clerk session): each route verifies ADMIN_SECRET / CRON_SECRET itself and fails closed (S-R12).
+  '/api/admin/refund',
+  '/api/cron/complete-orders',
   '/api/users/(.*)',
   '/api/seed',
   '/waitlist',

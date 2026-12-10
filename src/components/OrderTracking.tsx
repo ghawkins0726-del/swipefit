@@ -12,13 +12,16 @@ const STEPS: { key: Order['status']; label: string; sub: string }[] = [
 
 const ORDER = ['pending_payment', 'processing', 'shipped', 'delivered'] as const;
 
+// Post-delivery states sit on the final step; completed/refund_requested/refunded are shown as a banner.
+const AFTER_DELIVERY = ['completed', 'refund_requested', 'refunded'];
+
 interface Props {
   order: Order;
 }
 
 export default function OrderTracking({ order }: Props) {
   const cancelled = order.status === 'cancelled';
-  const currentIdx = cancelled ? -1 : ORDER.indexOf(order.status as typeof ORDER[number]);
+  const currentIdx = cancelled ? -1 : AFTER_DELIVERY.includes(order.status) ? ORDER.length - 1 : ORDER.indexOf(order.status as typeof ORDER[number]);
 
   if (cancelled) {
     return (

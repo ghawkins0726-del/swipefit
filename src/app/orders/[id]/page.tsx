@@ -19,8 +19,13 @@ const STATUS_LABELS: Record<Order['status'], string> = {
   processing:      'Processing',
   shipped:         'Shipped',
   delivered:       'Delivered',
+  completed:        'Completed',
+  refund_requested: 'Refund Requested',
+  refunded:         'Refunded',
   cancelled:       'Cancelled',
 };
+
+const REFUND_WINDOW_MS = 48 * 60 * 60 * 1000; // mirrors src/lib/order-policy.ts (client-safe copy)
 
 export default function OrderDetailPage() {
   return (
@@ -42,6 +47,9 @@ function OrderDetailInner() {
   const [tracking, setTracking] = useState('');
   const [updating, setUpdating] = useState(false);
   const [updated, setUpdated] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [refunding, setRefunding] = useState(false);
+  const [refundError, setRefundError] = useState('');
   const [sellerName, setSellerName] = useState('the seller');
 
   // Rating state
@@ -127,6 +135,24 @@ function OrderDetailInner() {
     setTimeout(() => setUpdated(false), 2500);
   };
 
+  const submitRefundRequest = async () => {
+    if (!order || refundReason.trim().length < 5) return;
+    setRefunding(true);
+    const res = await fetch('/api/orders/refund-request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: order.id, reason: refundReason.trim() }),
+    });
+    setRefunding(false);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setRefundError(d?.error ?? 'Could not request a refund');
+      return;
+    }
+    setRefundError('');
+    setOrder(o => o ? { ...o, status: 'refund_requested' } : o);
+  };
+
   const updateStatus = async (status: Order['status']) => {
     if (!order) return;
     const res = await fetch('/api/orders', {
@@ -151,7 +177,9 @@ function OrderDetailInner() {
   const otherUserId = isSeller ? order.buyerId : order.sellerId;
   const canShip = isSeller && order.status === 'processing';
   const canConfirmDelivery = isBuyer && order.status === 'shipped';
-  const canRate = isBuyer && order.status !== 'pending_payment' && order.status !== 'cancelled';
+  const canRate = isBuyer && !['pending_payment', 'cancelled', 'refunded', 'refund_requested'].includes(order.status);
+  const refundDeadline = order.deliveredAt ? order.deliveredAt + REFUND_WINDOW_MS : 0;
+  const canRequestRefund = isBuyer && order.status === 'delivered' && refundDeadline > Date.now();
 
   return (
     <div className="flex flex-col min-h-screen bg-black">
@@ -235,6 +263,37 @@ function OrderDetailInner() {
             className="w-full bg-green-600 text-white font-bold py-3.5 rounded-2xl text-sm">
             Confirm Delivery
           </button>
+        )}
+
+        {/* Buyer: refund window (48h after confirming delivery) */}
+        {canRequestRefund && (
+          <div className="bg-[#161616] rounded-2xl p-4 space-y-2">
+            <p className="font-bold text-white text-sm">Problem with your order?</p>
+            <p className="text-white/40 text-xs">
+              You can request a refund until {new Date(refundDeadline).toLocaleString()}.
+            </p>
+            <textarea
+              value={refundReason}
+              onChange={e => setRefundReason(e.target.value)}
+              maxLength={500}
+              placeholder="What went wrong?"
+              className="sf-input w-full text-sm"
+            />
+            {refundError && <p className="text-[#E63946] text-xs">{refundError}</p>}
+            <button
+              onClick={submitRefundRequest}
+              disabled={refunding || refundReason.trim().length < 5}
+              className="w-full border border-[#E63946] text-[#E63946] font-bold py-3 rounded-2xl text-sm disabled:opacity-40"
+            >
+              {refunding ? 'Sending…' : 'Request refund'}
+            </button>
+          </div>
+        )}
+        {order.status === 'refund_requested' && (
+          <div className="bg-[#161616] rounded-2xl p-4">
+            <p className="font-bold text-white text-sm">Refund requested</p>
+            <p className="text-white/40 text-xs mt-1">Wove is reviewing this order. You will be notified of the decision.</p>
+          </div>
         )}
 
         {/* Order meta */}

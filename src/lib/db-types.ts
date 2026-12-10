@@ -27,9 +27,18 @@ export interface Order {
   sellerId: string;
   itemId: string;
   amount: number;
-  status: 'pending_payment' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  status:
+    | 'pending_payment' | 'processing' | 'shipped' | 'delivered'
+    | 'completed' | 'refund_requested' | 'refunded' | 'cancelled';
   shippingAddress?: string;
   trackingNumber?: string;
+  /** Set when the buyer confirms delivery; starts the 48h refund window (S-R12). */
+  deliveredAt?: number;
+  refundRequestedAt?: number;
+  refundReason?: string;
+  refundedAt?: number;
+  /** Stripe PaymentIntent for the charge; recorded by the webhook, needed to refund. */
+  stripePaymentIntentId?: string;
   createdAt: number;
   updatedAt: number;
 }
