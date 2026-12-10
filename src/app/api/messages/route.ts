@@ -6,7 +6,7 @@ import { isTrustedMediaUrl, ATTACHMENT_PREFIXES } from '@/lib/media-url';
 import {
   sendMessage, getConversation, getAllMessagesBetween, markMessagesRead,
   markAllMessagesReadFromSender, getItemById, createNotification,
-  getConversationList, getUnreadMessageCount,
+  getConversationList, getUnreadMessageCount, getUserById, getReplyTarget,
 } from '@/lib/db';
 
 export const POST = withAuth(async (req, { userId, getDisplayName }) => {
@@ -20,12 +20,12 @@ export const POST = withAuth(async (req, { userId, getDisplayName }) => {
     itemId?: string;
     text?: string;
     replyToId?: string | null;
-    replyToText?: string | null;
-    replyToSender?: string | null;
   }>(req);
   if (!body) return apiError.badRequest('Invalid body');
-  const { receiverId, itemId, text, replyToId, replyToText, replyToSender } = body;
-  if (!receiverId || !itemId || !text) return apiError.badRequest('Missing fields');
+  const { receiverId, itemId, text, replyToId } = body;
+  if (typeof receiverId !== 'string' || typeof itemId !== 'string' || !receiverId || !itemId || !text) {
+    return apiError.badRequest('Missing fields');
+  }
   if (typeof text !== 'string' || text.trim().length === 0) return apiError.badRequest('Message cannot be empty');
   if (text.length > 2000) return apiError.badRequest('Message too long (max 2000 chars)');
   if (userId === receiverId) return apiError.badRequest('Cannot message yourself');
@@ -36,16 +36,27 @@ export const POST = withAuth(async (req, { userId, getDisplayName }) => {
     }
   }
 
+  // The receiver must exist and the item must be the literal 'dm' or a real listing (S-14).
+  if (!(await getUserById(receiverId))) return apiError.notFound('Recipient not found');
+  const item = itemId === 'dm' ? null : await getItemById(itemId);
+  if (itemId !== 'dm' && !item) return apiError.notFound('Item not found');
+
+  // Reply previews come from the stored message, never from the client (S-14).
+  let reply: { id: string; text: string; senderName: string } | null = null;
+  if (typeof replyToId === 'string' && replyToId) {
+    const target = await getReplyTarget(replyToId, userId, receiverId);
+    if (target) reply = { ...target, text: target.text.slice(0, 140) };
+  }
+
   const message = {
     id: uuid(), senderId: userId, senderName, receiverId, itemId, text,
     read: false, createdAt: Date.now(),
-    replyToId: replyToId ?? null,
-    replyToText: replyToText ?? null,
-    replyToSender: replyToSender ?? null,
+    replyToId: reply?.id ?? null,
+    replyToText: reply?.text ?? null,
+    replyToSender: reply?.senderName ?? null,
     reactions: {},
   };
   await sendMessage(message);
-  const item = await getItemById(itemId);
   await createNotification({
     id: `notif_${uuid()}`,
     userId: receiverId,

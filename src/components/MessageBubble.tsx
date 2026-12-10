@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react';
 import { Play, Pause, Reply } from 'lucide-react';
 import { Message } from '@/lib/db-types';
 import { isTrustedMediaUrl } from '@/lib/media-url';
+import { REACTION_EMOJIS } from '@/lib/validate';
 
 interface Props {
   message: Message;
@@ -28,7 +29,7 @@ function previewText(raw: string) {
   return raw.length > 60 ? raw.slice(0, 60) + '…' : raw;
 }
 
-const REACTION_EMOJIS = ['❤️', '😂', '👍', '🔥', '😮', '😢'];
+
 
 // ── Audio player ──────────────────────────────────────────────────────────────
 function AudioBubble({ src }: { src: string }) {

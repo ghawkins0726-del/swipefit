@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import { strList } from '@/lib/validate';
 import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import {
-  getOrCreateUser, getLikedItems, getNotifications, markAllRead,
+  getOrCreateUser, getLikedItems, getNotifications, markAllRead, updateUser,
   getSellerItems, getOrderCount, getFollowCounts, getSellerRating,
   getPreferredSizes, savePreferredSizes, hasUserPreferences,
 } from '@/lib/db';
 
-export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
+export const GET = withAuth(async (_req, { userId, getDisplayName, getImageUrl }) => {
   try {
     // Sync Clerk name into our DB on first load
     const displayName = await getDisplayName('SwipeFit User');
@@ -24,6 +24,13 @@ export const GET = withAuth(async (_req, { userId, getDisplayName }) => {
         getPreferredSizes(userId),
         hasUserPreferences(userId),
       ]);
+
+    // Keep our copy of the avatar fresh (replaces the per-read Clerk call on /api/users/[id], S-11).
+    const imageUrl = await getImageUrl().catch(() => null);
+    if (imageUrl && imageUrl !== user.avatar) {
+      await updateUser(userId, { avatar: imageUrl });
+      user.avatar = imageUrl;
+    }
 
     const unreadCount = notifications.filter(n => !n.read).length;
 

@@ -3,7 +3,7 @@
  * Works in Vercel serverless functions and local dev (after `vercel env pull`).
  */
 import { env } from '@/lib/env';
-import { priceRangeFor } from '@/lib/validate';
+import { priceRangeFor, escapeLike } from '@/lib/validate';
 import { randomUUID } from 'crypto';
 import { neon, NeonQueryFunction } from '@neondatabase/serverless';
 import { Item, SwipeRecord, UserProfile } from './types';
@@ -936,23 +936,24 @@ export async function searchUsers(query: string, excludeUserId?: string, limit =
   if (!query.trim()) return [];
   const db = sql();
   const q = query.trim();
-  const pattern = `%${q.toLowerCase()}%`;
+  const lq = escapeLike(q.toLowerCase());
+  const pattern = `%${lq}%`;
   const rows = excludeUserId
     ? await db`
         SELECT * FROM users
-        WHERE LOWER(name) LIKE ${pattern}
+        WHERE LOWER(name) LIKE ${pattern} ESCAPE '\\'
           AND id != ${excludeUserId}
         ORDER BY
-          CASE WHEN LOWER(name) LIKE ${q.toLowerCase() + '%'} THEN 0 ELSE 1 END,
+          CASE WHEN LOWER(name) LIKE ${lq + '%'} ESCAPE '\\' THEN 0 ELSE 1 END,
           total_listings DESC,
           total_likes DESC
         LIMIT ${limit}
       `
     : await db`
         SELECT * FROM users
-        WHERE LOWER(name) LIKE ${pattern}
+        WHERE LOWER(name) LIKE ${pattern} ESCAPE '\\'
         ORDER BY
-          CASE WHEN LOWER(name) LIKE ${q.toLowerCase() + '%'} THEN 0 ELSE 1 END,
+          CASE WHEN LOWER(name) LIKE ${lq + '%'} ESCAPE '\\' THEN 0 ELSE 1 END,
           total_listings DESC,
           total_likes DESC
         LIMIT ${limit}
@@ -1490,8 +1491,16 @@ export async function getConversationList(userId: string): Promise<ConversationP
   }));
 }
 
-export async function toggleReaction(messageId: string, userId: string, emoji: string): Promise<'added' | 'removed'> {
+/**
+ * Add/remove the caller's reaction. Returns null if the message does not exist or
+ * the caller is neither its sender nor its receiver (S-14).
+ */
+export async function toggleReaction(messageId: string, userId: string, emoji: string): Promise<'added' | 'removed' | null> {
   const db = sql();
+  const allowed = await db`
+    SELECT 1 FROM messages WHERE id = ${messageId} AND (sender_id = ${userId} OR receiver_id = ${userId})
+  `;
+  if (allowed.length === 0) return null;
   const existing = await db`
     SELECT 1 FROM message_reactions WHERE message_id = ${messageId} AND user_id = ${userId} AND emoji = ${emoji}
   `;
@@ -2469,4 +2478,18 @@ export async function getUninvitedCount(): Promise<number> {
   const db = sql();
   const rows = await db`SELECT COUNT(*)::int AS c FROM waitlist_signups WHERE invited = FALSE`;
   return Number(rows[0]?.c ?? 0);
+}
+
+/** A message the caller took part in, for building server-derived reply previews (S-14). */
+export async function getReplyTarget(
+  messageId: string, userId: string, otherUserId: string,
+): Promise<{ id: string; text: string; senderName: string } | null> {
+  const db = sql();
+  const rows = await db`
+    SELECT id, text, sender_name FROM messages
+    WHERE id = ${messageId}
+      AND ((sender_id = ${userId} AND receiver_id = ${otherUserId})
+        OR (sender_id = ${otherUserId} AND receiver_id = ${userId}))
+  `;
+  return rows[0] ? { id: rows[0].id as string, text: rows[0].text as string, senderName: rows[0].sender_name as string } : null;
 }

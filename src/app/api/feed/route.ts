@@ -5,6 +5,7 @@ import { buildUserPreferences, rankItems } from '@/lib/algorithm';
 import { computeStyleDna, computeMatchScore } from '@/lib/styleDna';
 import { buildTasteBoosts } from '@/lib/scoring';
 import { Item } from '@/lib/types';
+import { clampInt } from '@/lib/validate';
 
 // Minimum interactions before the taste layer activates.
 // Below this threshold the user hasn't given us enough signal,
@@ -21,7 +22,7 @@ const W_COLLAB = 0.15;
 
 export const GET = withAuth(async (req: NextRequest, { userId }) => {
   const { searchParams } = new URL(req.url);
-  const batchSize = parseInt(searchParams.get('batch') ?? '10');
+  const batchSize = clampInt(searchParams.get('batch'), 10, 1, 30);
 
   // ── Base data (always fetched) ──────────────────────────────────────────────
   // Fetch swipes/prefs first so we can push exclude + size filters into SQL.

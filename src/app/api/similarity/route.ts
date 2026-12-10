@@ -1,5 +1,5 @@
 /**
- * POST /api/similarity
+ * GET (Vercel Cron) or POST (manual) /api/similarity
  *
  * Admin-only batch job that (re-)computes pairwise cosine similarity between
  * every user who has a taste profile with ≥3 interactions.
@@ -21,19 +21,17 @@ import {
   saveUserSimilarity,
 } from '@/lib/db';
 import { profileSimilarity } from '@/lib/scoring';
+import { isAdminRequest, isCronRequest } from '@/lib/admin-auth';
 
 const TOP_N = 20; // neighbours to keep per user
 
+// Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; manual runs use x-admin-secret.
+// Both helpers fail closed when their secret is unset (S-22).
 function isAuthorized(req: NextRequest): boolean {
-  // Accept requests from Vercel Cron (authorization header set by Vercel)
-  // or manual calls with the admin secret header.
-  const cronAuth = req.headers.get('authorization');
-  if (cronAuth === `Bearer ${process.env.CRON_SECRET}`) return true;
-  const secret = req.headers.get('x-admin-secret');
-  return !!(process.env.ADMIN_SECRET && secret === process.env.ADMIN_SECRET);
+  return isCronRequest(req) || isAdminRequest(req);
 }
 
-export async function POST(req: NextRequest) {
+async function run(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -80,3 +78,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ users: userIds.length, pairs, elapsed_ms: Date.now() - start });
 }
+
+// Vercel Cron issues GET; manual runs use POST.
+export async function GET(req: NextRequest) { return run(req); }
+export async function POST(req: NextRequest) { return run(req); }

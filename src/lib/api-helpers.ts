@@ -15,6 +15,8 @@ export type AuthedContext = {
   userId: string;
   /** Resolved Clerk display name with the same fallback logic used across routes. */
   getDisplayName: (fallback?: string) => Promise<string>;
+  /** Clerk profile image URL for the signed-in user (one memoised Clerk call per request), or null. */
+  getImageUrl: () => Promise<string | null>;
 };
 
 export type AuthOptions = {
@@ -52,7 +54,7 @@ export function withAuth<T>(
     const limited = await checkRateLimit(resolveLimiter(opts), userId);
     if (limited) return limited;
     await ensureUser(userId);
-    return handler(req, { userId, getDisplayName: makeDisplayNameResolver() });
+    return handler(req, { userId, ...makeClerkResolvers() });
   };
 }
 
@@ -73,25 +75,23 @@ export function withAuthParams<P, T>(
     const limited = await checkRateLimit(resolveLimiter(opts), userId);
     if (limited) return limited;
     await ensureUser(userId);
-    return handler(req, args, { userId, getDisplayName: makeDisplayNameResolver() });
+    return handler(req, args, { userId, ...makeClerkResolvers() });
   };
 }
 
 /**
- * Lazy display-name resolver. Caches the Clerk fetch so repeat calls within
- * the same request don't re-hit Clerk.
+ * Lazy Clerk lookups. One `currentUser()` call per request, shared by the
+ * display-name and image-URL resolvers, and only made if a handler asks.
  */
-function makeDisplayNameResolver() {
-  let cached: string | null = null;
-  return async (fallback = 'User') => {
-    if (cached !== null) return cached;
-    const user = await currentUser();
-    const name =
-      user?.username ||
-      `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-      fallback;
-    cached = name;
-    return name;
+function makeClerkResolvers() {
+  let userPromise: ReturnType<typeof currentUser> | null = null;
+  const clerkUser = () => (userPromise ??= currentUser());
+  return {
+    getDisplayName: async (fallback = 'User') => {
+      const user = await clerkUser();
+      return user?.username || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || fallback;
+    },
+    getImageUrl: async () => (await clerkUser())?.imageUrl ?? null,
   };
 }
 

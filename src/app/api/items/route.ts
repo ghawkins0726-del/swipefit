@@ -5,12 +5,7 @@ import { getItems, getSellerItems, createItem } from '@/lib/db';
 import { classifyAndSave } from '@/lib/classification';
 import { Item } from '@/lib/types';
 import { checkRateLimit, listingLimiter } from '@/lib/ratelimit';
-import { parseMoney, isOneOf, str, optStr, strList, imageList, priceRangeFor, CONDITIONS, CATEGORIES } from '@/lib/validate';
-
-function clampInt(v: string | null, def: number, min: number, max: number): number {
-  const n = parseInt(v ?? '', 10);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
-}
+import { clampInt, parseMoney, isOneOf, str, optStr, strList, imageList, priceRangeFor, CONDITIONS, CATEGORIES } from '@/lib/validate';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);

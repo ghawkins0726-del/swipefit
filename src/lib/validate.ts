@@ -76,3 +76,17 @@ export function priceRangeFor(price: number): number {
 export function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
 }
+
+/** Reactions the chat UI offers; the API accepts only these. */
+export const REACTION_EMOJIS = ['❤️', '😂', '👍', '🔥', '😮', '😢'] as const;
+
+/** Escape LIKE/ILIKE wildcards so user input matches literally (use with ESCAPE '\\'). */
+export function escapeLike(v: string): string {
+  return v.replace(/[\\%_]/g, c => '\\' + c);
+}
+
+/** Parse an integer query param and clamp it into [min, max]. */
+export function clampInt(v: string | null | undefined, def: number, min: number, max: number): number {
+  const n = parseInt(v ?? '', 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+}
