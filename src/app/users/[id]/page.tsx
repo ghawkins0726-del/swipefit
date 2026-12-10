@@ -10,6 +10,8 @@ import FollowButton from '@/components/FollowButton';
 import { VerifiedBadge, CofounderBadge } from '@/components/Badges';
 import { isVerified, isCofounder } from '@/lib/badges';
 import { Item } from '@/lib/types';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, isNotFound } from '@/lib/client/api';
 
 interface PublicProfile {
   id: string; name: string; avatar: string; bio: string;
@@ -26,29 +28,49 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [listings, setListings] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [followerCount, setFollowerCount] = useState(0);
 
   useEffect(() => {
     if (!isLoaded) return;
     let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
     (async () => {
-      const [profRes, itemsRes] = await Promise.all([
-        fetch(`/api/users/${id}`).then(r => r.json()),
-        fetch(`/api/items?sellerId=${id}`).then(r => r.json()).catch(() => []),
-      ]);
-      if (cancelled) return;
-      setProfile(profRes);
-      setFollowerCount(profRes.followers ?? 0);
-      setListings(Array.isArray(itemsRes) ? itemsRes : []);
-      setLoading(false);
+      try {
+        const [prof, items] = await Promise.all([
+          fetchJson<PublicProfile>(`/api/users/${id}`),
+          fetchJson<Item[]>(`/api/items?sellerId=${id}`).catch(() => [] as Item[]),
+        ]);
+        if (cancelled) return;
+        setProfile(prof);
+        setFollowerCount(prof.followers ?? 0);
+        setListings(Array.isArray(items) ? items : []);
+      } catch (err) {
+        if (cancelled) return;
+        setProfile(null);
+        setLoadError(!isNotFound(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
     return () => { cancelled = true; };
-  }, [id, isLoaded]);
+  }, [id, isLoaded, reloadKey]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-[#E63946] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-black flex flex-col items-center justify-center">
+        <ErrorState message="Couldn't load this profile." onRetry={() => setReloadKey(k => k + 1)} />
+        <Link href="/feed" className="text-[#FF2E47] font-bold text-sm">Back to feed</Link>
       </div>
     );
   }

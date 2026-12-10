@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, MessageSquare, Package2, Loader2, Check, Sparkles, Star } from 'lucide-react';
 import Link from 'next/link';
@@ -11,6 +11,8 @@ import OrderTracking from '@/components/OrderTracking';
 import RatingModal from '@/components/RatingModal';
 import ResellModal from '@/components/ResellModal';
 import { AnimatePresence } from 'framer-motion';
+import ErrorState from '@/components/ErrorState';
+import { fetchJson, sendJson, errorMessage, isNotFound } from '@/lib/client/api';
 
 type OrderWithItem = Order & { item: Item | null };
 
@@ -44,6 +46,8 @@ function OrderDetailInner() {
   const router = useRouter();
   const { user: clerkUser, isLoaded } = useUser();
   const [order, setOrder] = useState<OrderWithItem | null>(null);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');
+  const [actionError, setActionError] = useState('');
   const [tracking, setTracking] = useState('');
   const [updating, setUpdating] = useState(false);
   const [updated, setUpdated] = useState(false);
@@ -64,16 +68,24 @@ function OrderDetailInner() {
   const searchParams = useSearchParams();
   const paymentSuccess = searchParams.get('payment') === 'success';
 
+  const loadOrder = useCallback(async () => {
+    setLoadState('loading');
+    try {
+      const d = await fetchJson<OrderWithItem>(`/api/orders?orderId=${id}`);
+      setOrder(d);
+      setTracking(d.trackingNumber ?? '');
+      setLoadState('ready');
+      if (d.sellerId) {
+        fetchJson<{ name?: string }>(`/api/users/${d.sellerId}`)
+          .then(u => setSellerName(u.name || 'the seller')).catch(() => {});
+      }
+    } catch (err) {
+      setLoadState(isNotFound(err) ? 'notfound' : 'error');
+    }
+  }, [id]);
+
   useEffect(() => {
-    fetch(`/api/orders?orderId=${id}`)
-      .then(r => r.json())
-      .then(d => {
-        setOrder(d);
-        setTracking(d.trackingNumber ?? '');
-        if (d?.sellerId) {
-          fetch(`/api/users/${d.sellerId}`).then(r => r.json()).then(u => setSellerName(u.name || 'the seller')).catch(() => {});
-        }
-      });
+    loadOrder();
 
     // Has the buyer already rated this order?
     fetch(`/api/ratings?orderId=${id}`)
@@ -85,7 +97,7 @@ function OrderDetailInner() {
         }
       })
       .catch(() => {});
-  }, [id]);
+  }, [id, loadOrder]);
 
   // Auto-open the rating sheet right after a successful payment,
   // then after rating delay check if we should show resell modal
@@ -123,46 +135,57 @@ function OrderDetailInner() {
   const submitTracking = async () => {
     if (!tracking.trim() || !order) return;
     setUpdating(true);
-    const res = await fetch('/api/orders', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: order.id, trackingNumber: tracking.trim() }),
-    });
-    setUpdating(false);
-    if (!res.ok) return; // server refused (bad tracking / wrong state); leave UI unchanged
-    setUpdated(true);
-    setOrder(o => o ? { ...o, trackingNumber: tracking.trim(), status: 'shipped' } : o);
-    setTimeout(() => setUpdated(false), 2500);
+    setActionError('');
+    try {
+      await sendJson('/api/orders', 'PATCH', { orderId: order.id, trackingNumber: tracking.trim() });
+      setUpdated(true);
+      setOrder(o => o ? { ...o, trackingNumber: tracking.trim(), status: 'shipped' } : o);
+      setTimeout(() => setUpdated(false), 2500);
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't save the tracking number."));
+    } finally {
+      setUpdating(false);
+    }
   };
 
   const submitRefundRequest = async () => {
     if (!order || refundReason.trim().length < 5) return;
     setRefunding(true);
-    const res = await fetch('/api/orders/refund-request', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: order.id, reason: refundReason.trim() }),
-    });
-    setRefunding(false);
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setRefundError(d?.error ?? 'Could not request a refund');
-      return;
+    try {
+      await sendJson('/api/orders/refund-request', 'POST', { orderId: order.id, reason: refundReason.trim() });
+      setRefundError('');
+      setOrder(o => o ? { ...o, status: 'refund_requested' } : o);
+    } catch (err) {
+      setRefundError(errorMessage(err, 'Could not request a refund'));
+    } finally {
+      setRefunding(false);
     }
-    setRefundError('');
-    setOrder(o => o ? { ...o, status: 'refund_requested' } : o);
   };
 
   const updateStatus = async (status: Order['status']) => {
     if (!order) return;
-    const res = await fetch('/api/orders', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: order.id, status }),
-    });
-    if (!res.ok) return;
-    setOrder(o => o ? { ...o, status } : o);
+    setActionError('');
+    try {
+      await sendJson('/api/orders', 'PATCH', { orderId: order.id, status });
+      setOrder(o => o ? { ...o, status } : o);
+    } catch (err) {
+      setActionError(errorMessage(err, "Couldn't update the order."));
+    }
   };
+
+  if (loadState === 'notfound' || loadState === 'error') {
+    return (
+      <div className="min-h-screen bg-black flex flex-col">
+        <button onClick={() => router.back()} aria-label="Go back" className="m-4 w-9 h-9 flex items-center justify-center">
+          <ArrowLeft size={20} className="text-white" />
+        </button>
+        <ErrorState
+          message={loadState === 'notfound' ? "We couldn't find that order." : "Couldn't load this order."}
+          onRetry={loadState === 'error' ? loadOrder : undefined}
+        />
+      </div>
+    );
+  }
 
   if (!order || !isLoaded) {
     return (
@@ -226,7 +249,7 @@ function OrderDetailInner() {
               <Sparkles size={15} className="text-white" />
             </div>
             <div>
-              <p className="font-bold text-emerald-800 text-sm">Payment confirmed!</p>
+              <p className="font-bold text-emerald-300 text-sm">Payment confirmed!</p>
               <p className="text-emerald-400 text-xs mt-0.5">The seller has been notified and will ship soon.</p>
             </div>
           </div>
@@ -234,6 +257,8 @@ function OrderDetailInner() {
 
         {/* Tracking timeline */}
         <OrderTracking order={order} />
+
+        {actionError && <p role="alert" className="text-[#FF6B6B] text-sm font-semibold">{actionError}</p>}
 
         {/* Seller: add tracking */}
         {canShip && (
