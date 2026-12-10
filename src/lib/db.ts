@@ -451,24 +451,34 @@ async function _runInitDb(): Promise<void> {
 }
 
 // ─── Items ────────────────────────────────────────────────────────────────────
+export interface SizeFilter { top: string[]; bottom: string[]; shoe: string[] }
+
 export async function getItems(
   limit = 50,
   offset = 0,
   excludeIds: string[] = [],
-  sizeFilter: string[] = [],
+  sizes: SizeFilter = { top: [], bottom: [], shoe: [] },
 ): Promise<Item[]> {
   const db = sql();
-  // Build the query with optional SQL-level push-downs.
-  // When the caller supplies no filter arrays the query behaves identically to
-  // the original (the CASE expressions collapse to TRUE).
   const hasExclude = excludeIds.length > 0;
-  const hasSize    = sizeFilter.length > 0;
+  // Sizes are compared case-insensitively ("m" matches "M").
+  const norm = (a: string[]) => a.map(x => x.trim().toLowerCase()).filter(Boolean);
+  const top = norm(sizes.top), bottom = norm(sizes.bottom), shoe = norm(sizes.shoe);
 
+  // Per-category size filter (B-02 / Q-02): a size list only constrains the categories it applies to,
+  // and unsized / one-size items and accessories always pass. A category with no list is unfiltered.
   const rows = await db`
     SELECT * FROM items
     WHERE NOT sold
       AND (NOT ${hasExclude} OR id != ALL(${excludeIds}))
-      AND (NOT ${hasSize}    OR size = ANY(${sizeFilter}))
+      AND (
+        lower(size) = 'one size'
+        OR category IN ('accessories', 'other')
+        OR (category IN ('tops', 'dresses', 'outerwear') AND (cardinality(${top}::text[])    = 0 OR lower(size) = ANY(${top}::text[])))
+        OR (category = 'bottoms'                         AND (cardinality(${bottom}::text[]) = 0 OR lower(size) = ANY(${bottom}::text[])))
+        OR (category = 'shoes'                           AND (cardinality(${shoe}::text[])   = 0 OR lower(size) = ANY(${shoe}::text[])))
+        OR category NOT IN ('tops', 'dresses', 'outerwear', 'bottoms', 'shoes', 'accessories', 'other')
+      )
     ORDER BY created_at DESC
     LIMIT ${limit} OFFSET ${offset}
   `;
@@ -1298,28 +1308,25 @@ export async function sendMessage(message: Message): Promise<void> {
 
 export async function getConversation(userId: string, itemId: string, otherUserId: string, limit = 50): Promise<Message[]> {
   const db = sql();
-  const [msgRows, reactRows] = await Promise.all([
-    db`
+  // Newest `limit` messages (B-03): inner query takes the latest rows, outer re-sorts oldest-first.
+  const msgRows = await db`
+    SELECT * FROM (
       SELECT * FROM messages
       WHERE item_id = ${itemId}
         AND (
           (sender_id = ${userId} AND receiver_id = ${otherUserId})
           OR (sender_id = ${otherUserId} AND receiver_id = ${userId})
         )
-      ORDER BY created_at ASC
+      ORDER BY created_at DESC
       LIMIT ${limit}
-    `,
-    db`
-      SELECT r.message_id, r.user_id, r.emoji
-      FROM message_reactions r
-      JOIN messages m ON m.id = r.message_id
-      WHERE m.item_id = ${itemId}
-        AND (
-          (m.sender_id = ${userId} AND m.receiver_id = ${otherUserId})
-          OR (m.sender_id = ${otherUserId} AND m.receiver_id = ${userId})
-        )
-    `,
-  ]);
+    ) t
+    ORDER BY created_at ASC
+  `;
+  const msgIds = msgRows.map(m => m.id as string);
+  const reactRows = msgIds.length === 0 ? [] : await db`
+    SELECT message_id, user_id, emoji FROM message_reactions
+    WHERE message_id = ANY(${msgIds})
+  `;
 
   // Build emoji → userIds map per message
   const reactionMap: Record<string, Record<string, string[]>> = {};
@@ -1360,8 +1367,9 @@ export async function markAllMessagesReadFromSender(userId: string, senderId: st
  */
 export async function getAllMessagesBetween(userId: string, otherUserId: string, limit = 100): Promise<Message[]> {
   const db = sql();
-  const [msgRows, reactRows] = await Promise.all([
-    db`
+  // Newest `limit` messages (B-03): inner query takes the latest rows, outer re-sorts oldest-first.
+  const msgRows = await db`
+    SELECT * FROM (
       SELECT m.*,
         CASE WHEN m.item_id != 'dm' THEN i.title ELSE NULL END AS item_title,
         CASE WHEN m.item_id != 'dm' THEN (i.images::jsonb->>0) ELSE NULL END AS item_image,
@@ -1372,19 +1380,16 @@ export async function getAllMessagesBetween(userId: string, otherUserId: string,
         (m.sender_id = ${userId} AND m.receiver_id = ${otherUserId})
         OR (m.sender_id = ${otherUserId} AND m.receiver_id = ${userId})
       )
-      ORDER BY m.created_at ASC
+      ORDER BY m.created_at DESC
       LIMIT ${limit}
-    `,
-    db`
-      SELECT r.message_id, r.user_id, r.emoji
-      FROM message_reactions r
-      JOIN messages m ON m.id = r.message_id
-      WHERE (
-        (m.sender_id = ${userId} AND m.receiver_id = ${otherUserId})
-        OR (m.sender_id = ${otherUserId} AND m.receiver_id = ${userId})
-      )
-    `,
-  ]);
+    ) t
+    ORDER BY created_at ASC
+  `;
+  const msgIds = msgRows.map(m => m.id as string);
+  const reactRows = msgIds.length === 0 ? [] : await db`
+    SELECT message_id, user_id, emoji FROM message_reactions
+    WHERE message_id = ANY(${msgIds})
+  `;
 
   const reactionMap: Record<string, Record<string, string[]>> = {};
   for (const r of reactRows) {

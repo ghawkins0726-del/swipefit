@@ -10,16 +10,12 @@ export async function POST(req: NextRequest) {
 
   const { styles, categories, budget, gender, topSizes, bottomSizes, shoeSizes } = await req.json();
 
-  // Build a flat size list from the onboarding payload for SQL-level filtering.
-  const sizeFilter: string[] = [
-    ...(topSizes    ?? []),
-    ...(bottomSizes ?? []),
-    ...(shoeSizes   ?? []),
-  ];
-
-  // Fetch only size-matched items directly from the DB — no JS filtering needed.
+  // Per-category size filter (B-02): each list only constrains its own categories.
   // No excludeIds: onboarding users have no swipe history yet.
-  const allItems = await getItems(50, 0, [], sizeFilter);
+  const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const allItems = await getItems(50, 0, [], {
+    top: asList(topSizes), bottom: asList(bottomSizes), shoe: asList(shoeSizes),
+  });
   const now = Date.now();
 
   const scored = allItems.map(item => {

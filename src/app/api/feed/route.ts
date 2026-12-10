@@ -34,17 +34,16 @@ export async function GET(req: NextRequest) {
     getUserPreferences(userId),
   ]);
 
-  // Build a flat array of all sizes the user wears for SQL push-down.
-  const userSizes = new Set<string>([
-    ...(userPrefs?.topSizes ?? []),
-    ...(userPrefs?.bottomSizes ?? []),
-    ...(userPrefs?.shoeSizes ?? []),
-  ]);
-  const sizeFilter = userSizes.size > 0 ? [...userSizes] : [];
+  // Per-category sizes (B-02): each list only filters its own categories.
+  const sizes = {
+    top: userPrefs?.topSizes ?? [],
+    bottom: userPrefs?.bottomSizes ?? [],
+    shoe: userPrefs?.shoeSizes ?? [],
+  };
   const excludeIds = [...seenIds];
 
   // Fetch only unseen, size-matched items directly from the DB (SQL push-down).
-  const allItems = await getItems(100, 0, excludeIds, sizeFilter);
+  const allItems = await getItems(100, 0, excludeIds, sizes);
 
   const itemMap = new Map<string, Item>(allItems.map(i => [i.id, i]));
 
