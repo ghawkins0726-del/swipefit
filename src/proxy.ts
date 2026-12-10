@@ -33,12 +33,28 @@ const isPublicUserRead = (req: NextRequest) =>
 
 const isSignUpRoute = createRouteMatcher(['/sign-up(.*)']);
 
+const ORIGIN_EXEMPT = new Set(['/api/stripe/webhook', '/api/admin/refund', '/api/cron/complete-orders', '/api/cron/sweep-orders', '/api/similarity']);
+
 export default clerkMiddleware(async (auth, req) => {
-  // Pre-launch gating: funnel cold sign-up traffic to the waitlist. Clerk's
-  // Restricted mode already blocks un-invited sign-ups, but redirecting keeps
-  // people in the funnel instead of showing a dead-end "you need an invite"
-  // wall. Invitation links carry a __clerk_ticket param — let those through so
-  // invited users can actually complete sign-up.
+  // Origin check: reject non-GET/HEAD API mutations whose Origin doesn't match.
+  if (
+    req.nextUrl.pathname.startsWith('/api/') &&
+    req.method !== 'GET' && req.method !== 'HEAD' &&
+    !ORIGIN_EXEMPT.has(req.nextUrl.pathname)
+  ) {
+    const origin = req.headers.get('origin');
+    if (origin) {
+      try {
+        const originHost = new URL(origin).host;
+        if (originHost !== req.nextUrl.host) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+      } catch {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    }
+  }
+
   if (
     process.env.WAITLIST_MODE === '1' &&
     isSignUpRoute(req) &&

@@ -1,18 +1,24 @@
 import type { NextConfig } from "next";
 
 const securityHeaders = [
-  // Prevent the site from being embedded in iframes (clickjacking protection)
   { key: 'X-Frame-Options', value: 'DENY' },
-  // Stop browsers from MIME-sniffing the content type
   { key: 'X-Content-Type-Options', value: 'nosniff' },
-  // Only send the origin in the Referer header (not the full URL)
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  // Disable unused browser features
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
-  // Force HTTPS for 1 year (including subdomains)
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=(), payment=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
-  // Basic XSS protection for older browsers
-  { key: 'X-XSS-Protection', value: '1; mode=block' },
+  {
+    key: 'Content-Security-Policy-Report-Only',
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.clerk.accounts.dev",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https://images.unsplash.com https://api.dicebear.com https://*.public.blob.vercel-storage.com https://img.clerk.com",
+      "font-src 'self'",
+      "connect-src 'self' https://*.clerk.accounts.dev https://api.stripe.com https://*.public.blob.vercel-storage.com",
+      "frame-src https://js.stripe.com https://*.clerk.accounts.dev",
+      "media-src 'self' blob: https://*.public.blob.vercel-storage.com",
+    ].join('; '),
+  },
 ];
 
 const nextConfig: NextConfig = {
