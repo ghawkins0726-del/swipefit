@@ -62,6 +62,17 @@ export const profileLimiter = makeLimiter(10, 'rl:profile');
 /** AI chat: 20 per minute per user (each call hits Claude API) */
 export const aiLimiter = makeLimiter(20, 'rl:ai');
 
+/** AI stylist chat: 60 turns per day per user (S-R04) */
+export const aiDailyLimiter = makeDailyLimiter(60, 'rl:ai-day');
+
+/** Daily Drop (re)generations: 3 per day per user (S-R04) */
+export const dropDailyLimiter = makeDailyLimiter(3, 'rl:drop-day');
+
+/** Listing creation: 10 per minute per user (each may trigger a Claude classification) */
+export const listingLimiter = makeLimiter(10, 'rl:listing');
+
+/** Uploads (image + audio): 20 per minute per user */
+export const uploadLimiter = makeLimiter(20, 'rl:upload');
 
 /** Default for every authenticated route wrapped in withAuth/withAuthParams: 120/min per user (S-R05) */
 export const defaultLimiter = makeLimiter(120, 'rl:default');

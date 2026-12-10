@@ -1,14 +1,38 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { getUserSwipes, getItems, getLikedItems } from '@/lib/db';
+import { getUserSwipes, getItems, getLikedItems, getDailyDrop, saveDailyDrop } from '@/lib/db';
 import { computeStyleDna } from '@/lib/styleDna';
+import { AI_MODELS } from '@/lib/ai-models';
+import { checkRateLimit, dropDailyLimiter } from '@/lib/ratelimit';
+
+/** Max Claude generations per user per UTC day (first generation + refreshes). */
+const MAX_DROP_GENERATIONS_PER_DAY = 3;
+
+type DropPayload = { drop: unknown[]; archetype: string };
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  // Serve today's cached drop unless the caller explicitly asks to regenerate (?refresh=1).
+  // Regeneration is capped per day in the DB (works without Redis) and by dropDailyLimiter.
+  const refresh = new URL(req.url).searchParams.get('refresh') === '1';
+  const cached = await getDailyDrop<DropPayload>(userId);
+  const usable = !!cached && cached.payload.drop.length > 0;
+  if (cached && usable && !refresh) {
+    return NextResponse.json({ ...cached.payload, date: new Date().toDateString(), cached: true });
+  }
+  if (cached && cached.generations >= MAX_DROP_GENERATIONS_PER_DAY) {
+    return NextResponse.json(
+      { error: 'Daily Drop refresh limit reached - come back tomorrow.', ...cached.payload, cached: true },
+      { status: 429 },
+    );
+  }
+  const limited = await checkRateLimit(dropDailyLimiter, userId);
+  if (limited) return limited;
 
   // Premium gate temporarily disabled — Daily Drop free for all users.
   // To re-enable, uncomment the block below and import getOrCreateUser from '@/lib/db'.
@@ -45,18 +69,22 @@ ${itemSummaries}
 Respond ONLY with valid JSON array, no markdown:
 [{"id":"item_id","reason":"why this fits their DNA"}]`;
 
-  const message = await anthropic.messages.create({
-    model: 'claude-opus-4-5',
-    max_tokens: 500,
-    messages: [{ role: 'user', content: prompt }],
-  });
-
-  const text = message.content[0].type === 'text' ? message.content[0].text : '[]';
   let picks: { id: string; reason: string }[] = [];
   try {
-    picks = JSON.parse(text.trim());
-  } catch {
-    picks = [];
+    const message = await anthropic.messages.create({
+      model: AI_MODELS.dailyDrop,
+      max_tokens: 500,
+      messages: [{ role: 'user', content: prompt }],
+    });
+    const text = message.content[0]?.type === 'text' ? message.content[0].text : '[]';
+    const parsed = JSON.parse(text.trim());
+    if (Array.isArray(parsed)) picks = parsed;
+  } catch (err) {
+    console.error('Daily drop generation failed:', err);
+    // A failed attempt still counts toward the daily cap so a broken model can't be hammered.
+    await saveDailyDrop(userId, cached?.payload ?? { drop: [], archetype: '' }).catch(() => {});
+    if (cached && usable) return NextResponse.json({ ...cached.payload, date: new Date().toDateString(), cached: true });
+    return NextResponse.json({ error: 'Daily Drop is unavailable right now. Try again soon.' }, { status: 502 });
   }
 
   const itemMap = new Map(unseenItems.map(i => [i.id, i]));
@@ -64,5 +92,9 @@ Respond ONLY with valid JSON array, no markdown:
     .map(p => ({ ...itemMap.get(p.id), reason: p.reason }))
     .filter(p => p.id);
 
-  return NextResponse.json({ drop, archetype: dna.archetype, date: new Date().toDateString() });
+  const payload: DropPayload = { drop, archetype: dna.archetype };
+  // Always saved (even if empty) so the attempt counts toward the daily cap; an empty
+  // cached drop is treated as unusable above and regenerated until the cap is hit.
+  await saveDailyDrop(userId, payload).catch(err => console.error('Daily drop cache write failed:', err));
+  return NextResponse.json({ ...payload, date: new Date().toDateString() });
 }

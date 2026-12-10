@@ -7,6 +7,7 @@
  * Result is saved to item_classifications via saveItemClassification().
  */
 
+import { AI_MODELS } from '@/lib/ai-models';
 import Anthropic from '@anthropic-ai/sdk';
 import { saveItemClassification } from './db';
 import { ItemClassification, PriceTier } from './db-types';
@@ -129,7 +130,7 @@ async function classifyWithAI(item: {
 }): Promise<StyleScores | null> {
   try {
     const response = await anthropic.messages.create({
-      model: 'claude-haiku-4-5',
+      model: AI_MODELS.classification,
       max_tokens: 256,
       tools: [{
         name: 'classify_style',

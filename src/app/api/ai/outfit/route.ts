@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { checkRateLimit, aiLimiter } from '@/lib/ratelimit';
+import { checkRateLimit, aiLimiter, aiDailyLimiter } from '@/lib/ratelimit';
+import { AI_MODELS } from '@/lib/ai-models';
 import { getLikedItems } from '@/lib/db';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -17,6 +18,9 @@ export async function POST(req: NextRequest) {
 
   const limited = await checkRateLimit(aiLimiter, userId);
   if (limited) return limited;
+  // Hard daily cap on stylist turns (S-R04): 60/day per user
+  const limitedDaily = await checkRateLimit(aiDailyLimiter, userId);
+  if (limitedDaily) return limitedDaily;
 
   const { message, genre, history = [] } = await req.json() as {
     message: string;
@@ -129,7 +133,7 @@ DO NOT call the tool when they're:
 
   try {
     const msg = await anthropic.messages.create({
-      model: 'claude-opus-4-5',
+      model: AI_MODELS.stylist,
       max_tokens: 1024,
       system: systemPrompt,
       tools,

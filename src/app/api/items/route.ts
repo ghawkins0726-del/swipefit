@@ -4,6 +4,7 @@ import { v4 as uuid } from 'uuid';
 import { getItems, getSellerItems, createItem } from '@/lib/db';
 import { classifyAndSave } from '@/lib/classification';
 import { Item } from '@/lib/types';
+import { checkRateLimit, listingLimiter } from '@/lib/ratelimit';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -22,6 +23,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const limited = await checkRateLimit(listingLimiter, userId);
+  if (limited) return limited;
 
   const clerkUser = await currentUser();
   const displayName = clerkUser?.username

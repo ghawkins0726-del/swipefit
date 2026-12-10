@@ -422,6 +422,18 @@ async function _runInitDb(): Promise<void> {
   await db`CREATE INDEX IF NOT EXISTS idx_collection_items_item       ON collection_items(item_id)`;
 
   await db`ALTER TABLE users ADD COLUMN IF NOT EXISTS preferred_sizes TEXT`;
+
+  // ── Daily Drop cache (S-R04): one Claude result per user per UTC day ─────
+  await db`
+    CREATE TABLE IF NOT EXISTS daily_drops (
+      user_id     TEXT NOT NULL,
+      day         DATE NOT NULL,
+      payload     JSONB NOT NULL,
+      generations INT NOT NULL DEFAULT 1,
+      created_at  BIGINT NOT NULL,
+      PRIMARY KEY (user_id, day)
+    )
+  `;
 }
 
 // ─── Items ────────────────────────────────────────────────────────────────────
@@ -1378,6 +1390,24 @@ export async function getUnreadMessageCount(userId: string): Promise<number> {
   const db = sql();
   const rows = await db`SELECT COUNT(*) as c FROM messages WHERE receiver_id = ${userId} AND NOT read`;
   return Number(rows[0]?.c ?? 0);
+}
+
+// ─── Daily Drop cache ────────────────────────────────────────────────────────
+/** Today's (UTC) cached drop for a user, plus how many Claude generations it has cost today. */
+export async function getDailyDrop<T = unknown>(userId: string): Promise<{ payload: T; generations: number } | null> {
+  await initDb();
+  const rows = await sql()`
+    SELECT payload, generations FROM daily_drops WHERE user_id = ${userId} AND day = CURRENT_DATE`;
+  return rows[0] ? { payload: rows[0].payload as T, generations: Number(rows[0].generations) } : null;
+}
+
+/** Insert/replace today's drop and bump the generation counter (DB-enforced cap works without Redis). */
+export async function saveDailyDrop(userId: string, payload: unknown): Promise<void> {
+  await sql()`
+    INSERT INTO daily_drops (user_id, day, payload, generations, created_at)
+    VALUES (${userId}, CURRENT_DATE, ${JSON.stringify(payload)}::jsonb, 1, ${Date.now()})
+    ON CONFLICT (user_id, day) DO UPDATE
+      SET payload = EXCLUDED.payload, generations = daily_drops.generations + 1, created_at = EXCLUDED.created_at`;
 }
 
 // ─── DB init (called from seed route) ────────────────────────────────────────
