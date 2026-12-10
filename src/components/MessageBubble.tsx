@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { Play, Pause, Reply } from 'lucide-react';
 import { Message } from '@/lib/db-types';
+import { isTrustedMediaUrl } from '@/lib/media-url';
 
 interface Props {
   message: Message;
@@ -210,16 +211,23 @@ export default function MessageBubble({ message, isOwn, otherAvatar, myUserId, o
                 {parsed.content}
               </div>
             )}
-            {parsed.kind === 'image' && (
-              <div className={`overflow-hidden rounded-[20px] ${isOwn ? 'rounded-br-[6px]' : 'rounded-bl-[6px]'}`}>
-                <img
-                  src={parsed.content} alt="Photo"
-                  className="max-w-[240px] max-h-[320px] object-cover block cursor-pointer"
-                  onClick={() => window.open(parsed.content, '_blank')}
-                />
+            {parsed.kind !== 'text' && !isTrustedMediaUrl(parsed.content) && (
+              <div className="px-4 py-2.5 text-[13px] italic text-white/50 bg-[#F2F2F2] rounded-[20px]">
+                Attachment unavailable
               </div>
             )}
-            {parsed.kind === 'audio' && <AudioBubble src={parsed.content} />}
+            {parsed.kind === 'image' && isTrustedMediaUrl(parsed.content) && (
+              <div className={`overflow-hidden rounded-[20px] ${isOwn ? 'rounded-br-[6px]' : 'rounded-bl-[6px]'}`}>
+                <a href={parsed.content} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={parsed.content} alt="Photo"
+                    className="max-w-[240px] max-h-[320px] object-cover block cursor-pointer"
+                  />
+                </a>
+              </div>
+            )}
+            {parsed.kind === 'audio' && isTrustedMediaUrl(parsed.content) && <AudioBubble src={parsed.content} />}
           </div>
 
           {/* Reaction pills */}

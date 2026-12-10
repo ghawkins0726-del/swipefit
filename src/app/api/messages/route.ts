@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { v4 as uuid } from 'uuid';
 import { withAuth, parseJson, apiError } from '@/lib/api-helpers';
 import { checkRateLimit, messagesLimiter } from '@/lib/ratelimit';
+import { isTrustedMediaUrl, ATTACHMENT_PREFIXES } from '@/lib/media-url';
 import {
   sendMessage, getConversation, getAllMessagesBetween, markMessagesRead,
   markAllMessagesReadFromSender, getItemById, createNotification,
@@ -28,6 +29,12 @@ export const POST = withAuth(async (req, { userId, getDisplayName }) => {
   if (typeof text !== 'string' || text.trim().length === 0) return apiError.badRequest('Message cannot be empty');
   if (text.length > 2000) return apiError.badRequest('Message too long (max 2000 chars)');
   if (userId === receiverId) return apiError.badRequest('Cannot message yourself');
+  // Attachments must point at our own blob store (S-R02): blocks javascript:/data: URLs and tracking pixels.
+  for (const prefix of ATTACHMENT_PREFIXES) {
+    if (text.startsWith(prefix) && !isTrustedMediaUrl(text.slice(prefix.length))) {
+      return apiError.badRequest('Invalid attachment');
+    }
+  }
 
   const message = {
     id: uuid(), senderId: userId, senderName, receiverId, itemId, text,
