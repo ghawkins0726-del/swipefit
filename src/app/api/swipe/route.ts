@@ -36,4 +36,4 @@ export const POST = withAuth(async (req, { userId }) => {
   });
 
   return NextResponse.json({ ok: true });
-});
+}, { limiter: null }); // swipe applies its own 300/min limit above; skip the 120/min default

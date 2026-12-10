@@ -7,12 +7,26 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
+import type { Ratelimit } from '@upstash/ratelimit';
+import { checkRateLimit, defaultLimiter } from '@/lib/ratelimit';
 
 export type AuthedContext = {
   userId: string;
   /** Resolved Clerk display name with the same fallback logic used across routes. */
   getDisplayName: (fallback?: string) => Promise<string>;
 };
+
+export type AuthOptions = {
+  /**
+   * Per-user limiter applied before the handler. Omit for the default (120/min,
+   * S-R05). Pass `null` to opt out when the route applies its own, different limit.
+   */
+  limiter?: Ratelimit | null;
+};
+
+function resolveLimiter(opts: AuthOptions): Ratelimit | null {
+  return opts.limiter === undefined ? defaultLimiter : opts.limiter;
+}
 
 /**
  * Wrap a route handler so it only runs for authenticated requests.
@@ -28,10 +42,13 @@ export type AuthedContext = {
  */
 export function withAuth<T>(
   handler: (req: NextRequest, ctx: AuthedContext) => Promise<NextResponse<T> | NextResponse>,
+  opts: AuthOptions = {},
 ) {
   return async (req: NextRequest) => {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = await checkRateLimit(resolveLimiter(opts), userId);
+    if (limited) return limited;
     return handler(req, { userId, getDisplayName: makeDisplayNameResolver() });
   };
 }
@@ -45,10 +62,13 @@ export function withAuthParams<P, T>(
     args: { params: Promise<P> },
     ctx: AuthedContext,
   ) => Promise<NextResponse<T> | NextResponse>,
+  opts: AuthOptions = {},
 ) {
   return async (req: NextRequest, args: { params: Promise<P> }) => {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = await checkRateLimit(resolveLimiter(opts), userId);
+    if (limited) return limited;
     return handler(req, args, { userId, getDisplayName: makeDisplayNameResolver() });
   };
 }

@@ -8,7 +8,9 @@
  * Get them free at https://console.upstash.com → create a Redis database → REST API tab.
  *
  * If the env vars are missing (local dev without Redis) all rate limit checks
- * pass through so nothing breaks during development.
+ * pass through so nothing breaks during development. In production a missing
+ * Redis is logged as an ERROR at startup (S-R05): every limit is disabled.
+ * Transient Redis errors fail open (logged) rather than 500ing the route.
  */
 
 import { Ratelimit } from '@upstash/ratelimit';
@@ -24,10 +26,22 @@ function makeRedis(): Redis | null {
 
 const redis = makeRedis();
 
+if (!redis && (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production')) {
+  // Loud on purpose: without Upstash every limiter below is null and nothing is rate limited.
+  console.error('[ratelimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN missing - rate limiting is DISABLED');
+}
+
 /** N requests per minute, or null when Redis isn't configured (dev passes through). */
 function makeLimiter(requests: number, prefix: string): Ratelimit | null {
   return redis
     ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(requests, '1 m'), prefix })
+    : null;
+}
+
+/** N requests per day (fixed window), or null when Redis isn't configured. */
+function makeDailyLimiter(requests: number, prefix: string): Ratelimit | null {
+  return redis
+    ? new Ratelimit({ redis, limiter: Ratelimit.fixedWindow(requests, '1 d'), prefix })
     : null;
 }
 
@@ -47,6 +61,10 @@ export const profileLimiter = makeLimiter(10, 'rl:profile');
 
 /** AI chat: 20 per minute per user (each call hits Claude API) */
 export const aiLimiter = makeLimiter(20, 'rl:ai');
+
+
+/** Default for every authenticated route wrapped in withAuth/withAuthParams: 120/min per user (S-R05) */
+export const defaultLimiter = makeLimiter(120, 'rl:default');
 
 /** Waitlist join: 5 per minute per IP (public, unauthenticated — keyed on IP, not user) */
 export const waitlistLimiter = makeLimiter(5, 'rl:waitlist');
@@ -71,7 +89,15 @@ export async function checkRateLimit(
   identifier: string,
 ): Promise<NextResponse | null> {
   if (!limiter) return null; // no Redis configured — pass through
-  const { success, limit, reset } = await limiter.limit(identifier);
+  let result;
+  try {
+    result = await limiter.limit(identifier);
+  } catch (e) {
+    // Upstash outage must not take every limited route down with it: fail open, but loudly.
+    console.error('[ratelimit] backend error - failing open', e);
+    return null;
+  }
+  const { success, limit, reset } = result;
   if (!success) {
     return NextResponse.json(
       { error: 'Too many requests — slow down and try again shortly.' },
