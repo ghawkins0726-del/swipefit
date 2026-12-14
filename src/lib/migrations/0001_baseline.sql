@@ -347,6 +347,18 @@ CREATE TABLE IF NOT EXISTS collection_items (
 CREATE INDEX IF NOT EXISTS idx_collection_items_collection ON collection_items(collection_id, added_at DESC);
 CREATE INDEX IF NOT EXISTS idx_collection_items_item ON collection_items(item_id);
 
+-- ── Ratings ─────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ratings (
+  order_id  TEXT PRIMARY KEY,
+  buyer_id  TEXT NOT NULL,
+  seller_id TEXT NOT NULL,
+  stars     INT NOT NULL CHECK (stars >= 1 AND stars <= 5),
+  comment   TEXT,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ratings_seller ON ratings(seller_id);
+CREATE INDEX IF NOT EXISTS idx_ratings_buyer  ON ratings(buyer_id);
+
 -- ── Daily Drop cache ─────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS daily_drops (
   user_id     TEXT NOT NULL,
