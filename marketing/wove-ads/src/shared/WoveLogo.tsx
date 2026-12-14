@@ -8,7 +8,7 @@ type WoveLogoProps = {
 };
 
 /**
- * Portable Wove logo — visual fidelity mirrors src/components/Logo.tsx in the swipefit app
+ * Portable Wove logo — visual fidelity mirrors src/components/Logo.tsx
  * but without next/link so it renders inside Remotion. Hanger color follows currentColor.
  */
 export const WoveLogo: React.FC<WoveLogoProps> = ({

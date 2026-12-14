@@ -1367,7 +1367,7 @@ export async function getOrderByPaymentIntent(paymentIntentId: string): Promise<
 
 /** Webhook: remember the PaymentIntent so the order can be refunded later. */
 export async function setOrderPaymentIntent(orderId: string, paymentIntentId: string): Promise<void> {
-  await sql()`UPDATE orders SET stripe_payment_intent_id = ${paymentIntentId} WHERE id = ${orderId}`;
+  await sql()`UPDATE orders SET stripe_payment_intent_id = ${paymentIntentId}, updated_at = ${Date.now()} WHERE id = ${orderId}`;
 }
 
 /** Buyer: delivered -> refund_requested, only inside the refund window. Conditional in SQL. */

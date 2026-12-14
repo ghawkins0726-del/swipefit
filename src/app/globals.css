@@ -7,7 +7,7 @@
   --sf-ink: #FFFFFF;         /* near-black */
   --sf-ink-2: #B5B5B5;       /* secondary text */
   --sf-ink-3: #AAAAAA;       /* placeholder / meta */
-  --sf-accent: #E63946;      /* SwipeFit red — the one pop of color */
+  --sf-accent: #E63946;
   --sf-accent-dim: rgba(230,57,70,0.15);
   --sf-border: #262626;
   --sf-card-shadow: 0 2px 16px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.06);
