@@ -38,8 +38,14 @@ export async function runMigrations(): Promise<MigrationResult> {
     const content = readFileSync(join(dir, file), 'utf-8');
     const statements = content
       .split(/;\s*$/m)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0 && !s.startsWith('--'));
+      .map((s) =>
+        s
+          .split('\n')
+          .filter((line) => !line.trimStart().startsWith('--'))
+          .join('\n')
+          .trim(),
+      )
+      .filter((s) => s.length > 0);
 
     try {
       for (const stmt of statements) {
