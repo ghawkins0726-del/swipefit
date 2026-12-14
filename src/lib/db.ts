@@ -46,7 +46,11 @@ export async function initDb(): Promise<void> {
 }
 
 // Auto-fire on module load — runs once per cold start, cached thereafter.
-void initDb();
+// Catch here so a transient DB failure doesn't crash the process; per-route
+// initDb() calls retry, since the catch inside initDb resets the cache.
+initDb().catch(err => {
+  console.error('[db] Schema init failed on cold start, will retry:', err);
+});
 
 async function _runInitDb(): Promise<void> {
   const db = sql();
